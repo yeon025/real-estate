@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: apt-analytics-postgres
+    environment:
+      POSTGRES_USER: apt_analytics
+      POSTGRES_PASSWORD: apt_analytics_dev
+      POSTGRES_DB: apt_analytics
+    ports:
+      - "5433:5432"
+    volumes:
+      - apt-analytics-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apt_analytics"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://apt_analytics:apt_analytics_dev@postgres:5432/apt_analytics
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - backend-pycache:/app/__pycache__
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  apt-analytics-pgdata:
+  backend-pycache:
+  frontend-node-modules:
