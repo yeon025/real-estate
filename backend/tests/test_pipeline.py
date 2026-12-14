@@ -1,0 +1,134 @@
+"""call()/apply() 파이프라인을 실제 DB(세이브포인트로 격리)에 대해 검증한다.
+외부 API 호출은 실제 응답 샘플로 모킹한다 - 네트워크를 타지 않는다."""
+
+import pytest
+from sqlalchemy import func, select
+
+from app.collection import pipeline
+from app.collection.pipeline import PipelineError
+from app.db.models import CollectionJob, SaleTransaction
+from app.services import apartment_sale_service
+from tests.conftest import make_complex
+
+SALE_XML = """<?xml version="1.0" encoding="utf-8" standalone="yes"?><response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header><body><items><item><aptNm>도곡렉슬</aptNm><buildYear>2006</buildYear><dealAmount>215,000</dealAmount><dealDay>28</dealDay><dealMonth>9</dealMonth><dealYear>2024</dealYear><dealingGbn>중개거래</dealingGbn><excluUseAr>59.9772</excluUseAr><floor>18</floor><jibun>527</jibun><sggCd>99999</sggCd><umdNm>도곡동</umdNm></item><item><aptNm>은마</aptNm><buildYear>1979</buildYear><dealAmount>262,500</dealAmount><dealDay>30</dealDay><dealMonth>9</dealMonth><dealYear>2024</dealYear><excluUseAr>76.79</excluUseAr><floor>4</floor><jibun>316</jibun><sggCd>99999</sggCd><umdNm>대치동</umdNm></item></items><numOfRows>2</numOfRows><pageNo>1</pageNo><totalCount>2</totalCount></body></response>"""
+
+
+def _fake_ok_result(raw: str) -> dict:
+    return {"ok": True, "status_code": 200, "content_type": "application/xml", "json": None, "raw": raw}
+
+
+@pytest.fixture
+def mock_sale_api(monkeypatch):
+    async def _fake(lawd_cd, deal_ymd, page_no=1, num_of_rows=100):
+        return _fake_ok_result(SALE_XML)
+
+    monkeypatch.setattr(apartment_sale_service, "get_apartment_sales", _fake)
+
+
+async def test_call_does_not_touch_sale_transactions(db_session, mock_sale_api):
+    before = (await db_session.execute(select(func.count()).select_from(SaleTransaction))).scalar_one()
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+
+    after = (await db_session.execute(select(func.count()).select_from(SaleTransaction))).scalar_one()
+    assert after == before  # call()은 절대 데이터 테이블에 쓰지 않는다
+    assert job.state == "previewed"
+    assert len(job.parsed_items) == 2
+    assert job.requested_count == 2
+
+
+async def test_apply_inserts_rows_and_matches_complex(db_session, mock_sale_api):
+    await make_complex(db_session, kapt_code="A1", name="도곡렉슬", sigungu_code="99999")
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    applied = await pipeline.apply(db_session, job_id=job.id)
+
+    assert applied.state == "success"
+    assert applied.added_count == 2
+    assert applied.updated_count == 0
+
+    rows = (
+        await db_session.execute(
+            select(SaleTransaction).where(SaleTransaction.sgg_cd == "99999").order_by(SaleTransaction.apt_nm)
+        )
+    ).scalars().all()
+    assert len(rows) == 2
+    donggok = next(r for r in rows if r.apt_nm == "도곡렉슬")
+    eunma = next(r for r in rows if r.apt_nm == "은마")
+    assert donggok.complex_id == "A1"  # 이름+시군구코드로 유일하게 매칭됨
+    assert eunma.complex_id is None  # 매칭되는 단지가 없으면 원본은 저장하되 complex_id는 NULL
+
+
+async def test_apply_does_not_link_when_name_is_ambiguous(db_session, mock_sale_api):
+    # 같은 (이름, 시군구코드) 조합의 단지가 2개면 - 둘 다 일치하므로 확신할 수 없어 연결하지 않는다.
+    await make_complex(db_session, kapt_code="A1", name="도곡렉슬", sigungu_code="99999")
+    await make_complex(db_session, kapt_code="A2", name="도곡렉슬", sigungu_code="99999")
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.apply(db_session, job_id=job.id)
+
+    row = (
+        await db_session.execute(
+            select(SaleTransaction).where(SaleTransaction.apt_nm == "도곡렉슬", SaleTransaction.sgg_cd == "99999")
+        )
+    ).scalar_one()
+    assert row.complex_id is None
+
+
+async def test_recollecting_same_data_updates_instead_of_duplicating(db_session, mock_sale_api):
+    job1 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.apply(db_session, job_id=job1.id)
+
+    job2 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    applied2 = await pipeline.apply(db_session, job_id=job2.id)
+
+    assert applied2.added_count == 0
+    assert applied2.updated_count == 2  # 자연키가 같으므로 전부 UPDATE, 중복 삽입 없음
+
+    count = (
+        await db_session.execute(
+            select(func.count()).select_from(SaleTransaction).where(SaleTransaction.sgg_cd == "99999")
+        )
+    ).scalar_one()
+    assert count == 2  # 두 번 수집했어도 행은 2개 그대로
+
+
+async def test_cannot_apply_same_job_twice(db_session, mock_sale_api):
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.apply(db_session, job_id=job.id)
+
+    with pytest.raises(PipelineError):
+        await pipeline.apply(db_session, job_id=job.id)
+
+
+async def test_call_with_upstream_error_response_is_marked_failed(db_session, monkeypatch):
+    error_xml = """<?xml version="1.0" encoding="UTF-8"?><OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>NO_OPENAPI_SERVICE_ERROR</errMsg><returnReasonCode>12</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>"""
+
+    async def _fake(lawd_cd, deal_ymd, page_no=1, num_of_rows=100):
+        return {"ok": True, "status_code": 400, "content_type": "application/xml", "json": None, "raw": error_xml}
+
+    monkeypatch.setattr(apartment_sale_service, "get_apartment_sales", _fake)
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    assert job.state == "failed"
+    assert job.error_title is not None
+
+
+async def test_call_with_connection_error_is_recorded(db_session, monkeypatch):
+    async def _fake(*args, **kwargs):
+        return {"ok": False, "error": "connection_error", "detail": "timeout"}
+
+    monkeypatch.setattr(apartment_sale_service, "get_apartment_sales", _fake)
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    assert job.state == "failed"
+    assert "timeout" in job.error_detail
+
+
+async def test_jobs_are_logged_for_history_view(db_session, mock_sale_api):
+    # kind="sale" 필터만으로는 같은 DB에 이미 쌓여 있을 수 있는 다른 sale job과 섞일 수 있으니,
+    # 전체 개수가 아니라 "방금 만든 job이 이력에 보이는지"만 확인한다.
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    jobs = await pipeline.list_jobs(db_session, kind="sale", state=None, page=1, size=50)
+    assert any(j.id == job.id for j in jobs)
+    assert all(j.kind == "sale" for j in jobs)

@@ -1,0 +1,463 @@
+"""관리자 '데이터 수집' 화면의 2단계 플로우.
+call(): 외부 API를 실제로 호출하고 파싱/검증만 한다 - DB 데이터 테이블은 절대 건드리지 않는다.
+apply(): call()이 남긴 collection_jobs.parsed_items를 읽어 실제로 upsert한다 (재호출 없음).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from datetime import date, datetime, timezone
+
+from sqlalchemy import column, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.collection.matching import match_complex_id
+from app.collection.parsing import (
+    normalize_complex_info,
+    normalize_complex_list_item,
+    normalize_rent_item,
+    normalize_sale_item,
+    parse_molit_xml,
+)
+from app.db.models import CollectionJob, Complex, RentTransaction, SaleTransaction
+from app.services import (
+    apartment_info_service,
+    apartment_rent_service,
+    apartment_sale_service,
+    complex_service,
+)
+
+KINDS = ("sale", "rent", "complex_list", "complex_info")
+MAX_PAGES = 50  # 한 번의 수집 요청이 과도하게 많은 페이지를 반복 호출하지 않도록 하는 안전장치
+PAGE_RETRY_ATTEMPTS = 3  # 공공데이터 API가 일시적으로 (레이트리밋 등) 빈/오류 응답을 주는 경우를 대비한 재시도 횟수
+PAGE_RETRY_DELAY_SEC = 0.5
+
+
+def _empty_result_detail(kind: str, params: dict) -> str:
+    """정상 응답이지만 조회된 항목이 0건일 때, 무엇을 조회했는지 그대로 보여준다."""
+    if kind == "complex_info":
+        return f"kaptCode={params.get('kapt_code')}: 조회된 단지 정보가 없습니다. kaptCode가 올바른지 확인해 주세요."
+    if kind in ("sale", "rent"):
+        return f"lawd_cd={params.get('lawd_cd')}, deal_ymd={params.get('deal_ymd')}: 해당 지역/월에 실거래 데이터가 없습니다."
+    if kind == "complex_list":
+        return f"sigungu_code={params.get('sigungu_code')}: 해당 지역에 등록된 단지가 없습니다."
+    return "조회된 데이터가 없습니다."
+
+
+async def _fetch_sale_rent_page(service_fn, lawd_cd: str, deal_ymd: str, page_no: int, num_of_rows: int):
+    """다음 페이지를 재시도와 함께 가져온다. 실패하면 (None, None)을 반환한다."""
+    for attempt in range(PAGE_RETRY_ATTEMPTS):
+        next_result = await service_fn(lawd_cd, deal_ymd, page_no, num_of_rows)
+        if next_result.get("ok") and next_result.get("raw"):
+            try:
+                next_batch = parse_molit_xml(next_result["raw"])
+            except Exception:  # noqa: BLE001 - 파싱 실패는 재시도 대상
+                next_batch = None
+            if next_batch is not None and next_batch.result_code in ("000", "00"):
+                return next_result, next_batch
+        if attempt < PAGE_RETRY_ATTEMPTS - 1:
+            await asyncio.sleep(PAGE_RETRY_DELAY_SEC)
+    return None, None
+
+
+async def _fetch_complex_list_page(sigungu_code: str, page_no: int, num_of_rows: int):
+    """다음 페이지를 재시도와 함께 가져온다. 실패하면 (None, None)을 반환한다."""
+    for attempt in range(PAGE_RETRY_ATTEMPTS):
+        next_result = await complex_service.get_apartment_complexes(sigungu_code, page_no, num_of_rows)
+        if next_result.get("ok"):
+            next_items = (((next_result.get("json") or {}).get("response") or {}).get("body") or {}).get("items") or []
+            if next_items:
+                return next_result, next_items
+        if attempt < PAGE_RETRY_ATTEMPTS - 1:
+            await asyncio.sleep(PAGE_RETRY_DELAY_SEC)
+    return None, None
+
+
+async def _fetch_complex_info_retry(kapt_code: str, detail: bool) -> dict:
+    """item이 없으면 재시도한다. 실제로 확인된 바로는, 존재하는 kaptCode에도 레이트리밋 등으로
+    OpenAPI_ServiceResponse 오류 봉투(예: HTTP_ERROR)가 자주 섞여 오므로, 그 오류 봉투도
+    "진짜 오류"로 단정하지 않고 동일하게 재시도 대상으로 둔다. 끝까지 실패하면 마지막 응답을 그대로 반환한다."""
+    last = None
+    for attempt in range(PAGE_RETRY_ATTEMPTS):
+        last = await apartment_info_service.get_apartment_info(kapt_code, detail)
+        json_body = last.get("json") or {}
+        if (json_body.get("response") or {}).get("body", {}).get("item"):
+            return last
+        if attempt < PAGE_RETRY_ATTEMPTS - 1:
+            await asyncio.sleep(PAGE_RETRY_DELAY_SEC)
+    return last
+
+
+class PipelineError(Exception):
+    pass
+
+
+async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수동") -> CollectionJob:
+    if kind not in KINDS:
+        raise PipelineError(f"알 수 없는 kind: {kind}")
+
+    requested_at = datetime.now(timezone.utc)
+    started = time.monotonic()
+
+    if kind == "sale":
+        result = await apartment_sale_service.get_apartment_sales(
+            params["lawd_cd"], params["deal_ymd"], params.get("page_no", 1), params.get("num_of_rows", 100)
+        )
+    elif kind == "rent":
+        result = await apartment_rent_service.get_apartment_rents(
+            params["lawd_cd"], params["deal_ymd"], params.get("page_no", 1), params.get("num_of_rows", 100)
+        )
+    elif kind == "complex_list":
+        result = await complex_service.get_apartment_complexes(
+            params["sigungu_code"], params.get("page_no", 1), params.get("num_of_rows", 100)
+        )
+    else:  # complex_info
+        result = await _fetch_complex_info_retry(params["kapt_code"], params.get("detail", False))
+
+    duration_ms = int((time.monotonic() - started) * 1000)
+    responded_at = datetime.now(timezone.utc)
+
+    job = CollectionJob(
+        kind=kind,
+        method=method,
+        state="failed",
+        request_params=params,
+        http_status=result.get("status_code"),
+        raw_response=result.get("raw"),
+        requested_at=requested_at,
+        responded_at=responded_at,
+        duration_ms=duration_ms,
+    )
+
+    if not result.get("ok"):
+        job.error_title = "외부 API 호출 실패"
+        job.error_detail = result.get("detail") or f"HTTP {result.get('status_code')}"
+        db.add(job)
+        await db.commit()
+        await db.refresh(job)
+        return job
+
+    parsed_items: list[dict] = []
+    fail_reasons: list[str] = []
+    pagination_incomplete = False
+
+    if kind in ("sale", "rent"):
+        if not result.get("raw"):
+            job.error_title = "빈 응답"
+            job.error_detail = "원본 응답 본문이 비어 있습니다."
+            db.add(job)
+            await db.commit()
+            await db.refresh(job)
+            return job
+        try:
+            batch = parse_molit_xml(result["raw"])
+        except Exception as exc:  # noqa: BLE001 - XML 파싱 실패는 전부 job 실패로 기록
+            job.error_title = "XML 파싱 실패"
+            job.error_detail = str(exc)
+            db.add(job)
+            await db.commit()
+            await db.refresh(job)
+            return job
+
+        if batch.result_code not in ("000", "00"):
+            job.error_title = "공식 API 오류 응답"
+            job.error_detail = f"resultCode={batch.result_code} resultMsg={batch.result_msg}"
+            job.requested_count = batch.total_count
+            db.add(job)
+            await db.commit()
+            await db.refresh(job)
+            return job
+
+        normalize_fn = normalize_sale_item if kind == "sale" else normalize_rent_item
+        num_of_rows = params.get("num_of_rows", 100)
+        page_no = params.get("page_no", 1)
+        service_fn = apartment_sale_service.get_apartment_sales if kind == "sale" else apartment_rent_service.get_apartment_rents
+
+        # 1페이지 자체가 레이트리밋 등 일시적인 사유로 빈 응답을 주는 경우가 있다 (단지목록에서
+        # 실제로 관찰된 것과 동일한 패턴). 비어 있으면 "해당 월에 거래가 없다"로 단정하지 않고
+        # 같은 페이지를 재시도해 확인한다.
+        if not batch.items:
+            retry_result, retry_batch = await _fetch_sale_rent_page(service_fn, params["lawd_cd"], params["deal_ymd"], page_no, num_of_rows)
+            if retry_batch is not None and retry_batch.items:
+                result = retry_result
+                job.http_status = result.get("status_code")
+                job.raw_response = result.get("raw")
+                batch = retry_batch
+
+        for raw_item in batch.items:
+            normalized, reason = normalize_fn(raw_item)
+            if normalized is None:
+                fail_reasons.append(reason or "알 수 없는 오류")
+            else:
+                parsed_items.append(normalized)
+        job.requested_count = batch.total_count if batch.total_count is not None else len(batch.items)
+
+        # 1페이지에 요청 건수(num_of_rows)보다 많은 데이터가 있으면, 전체 건수를 다 받을 때까지
+        # 다음 페이지를 이어서 호출한다. (총 건수는 매 페이지 응답에 동일하게 들어있다.)
+        raw_pages = [result["raw"]]
+        items_received = len(batch.items)
+
+        while (
+            len(batch.items) == num_of_rows
+            and batch.total_count is not None
+            and items_received < batch.total_count
+            and len(raw_pages) < MAX_PAGES
+        ):
+            page_no += 1
+            next_result, next_batch = await _fetch_sale_rent_page(service_fn, params["lawd_cd"], params["deal_ymd"], page_no, num_of_rows)
+            if next_batch is None:
+                pagination_incomplete = True
+                break
+
+            raw_pages.append(next_result["raw"])
+            for raw_item in next_batch.items:
+                normalized, reason = normalize_fn(raw_item)
+                if normalized is None:
+                    fail_reasons.append(reason or "알 수 없는 오류")
+                else:
+                    parsed_items.append(normalized)
+            items_received += len(next_batch.items)
+            batch = next_batch
+
+        if len(raw_pages) > 1:
+            job.raw_response = json.dumps(raw_pages)
+            job.duration_ms = int((time.monotonic() - started) * 1000)
+            job.responded_at = datetime.now(timezone.utc)
+
+    elif kind == "complex_list":
+        items = (((result.get("json") or {}).get("response") or {}).get("body") or {}).get("items") or []
+        num_of_rows = params.get("num_of_rows", 100)
+        page_no = params.get("page_no", 1)
+
+        # 1페이지 자체가 레이트리밋 등 일시적인 사유로 빈 응답을 주는 경우가 실제로 관찰됨
+        # (같은 지역을 반복 호출해 보면 간헐적으로 items가 비어 있다가 다시 정상 응답함).
+        # 빈 응답을 그대로 "해당 지역에 단지가 없다"로 단정하지 않도록, 같은 페이지를 재시도해 확인한다.
+        if not items:
+            retry_result, retry_items = await _fetch_complex_list_page(params["sigungu_code"], page_no, num_of_rows)
+            if retry_items:
+                result = retry_result
+                job.http_status = result.get("status_code")
+                job.raw_response = result.get("raw")
+                items = retry_items
+
+        total_count = (((result.get("json") or {}).get("response") or {}).get("body") or {}).get("totalCount", len(items))
+        job.requested_count = total_count
+        for raw_item in items:
+            normalized, reason = normalize_complex_list_item(raw_item)
+            if normalized is None:
+                fail_reasons.append(reason or "알 수 없는 오류")
+            else:
+                parsed_items.append(normalized)
+
+        # sale/rent와 동일하게, 1페이지에 요청 건수보다 많은 단지가 있으면 전체를 받을 때까지 이어서 호출한다.
+        raw_pages = [result["raw"]]
+        items_received = len(items)
+
+        while (
+            len(items) == num_of_rows
+            and isinstance(total_count, int)
+            and items_received < total_count
+            and len(raw_pages) < MAX_PAGES
+        ):
+            page_no += 1
+            next_result, next_items = await _fetch_complex_list_page(params["sigungu_code"], page_no, num_of_rows)
+            if next_items is None:
+                pagination_incomplete = True
+                break
+
+            raw_pages.append(next_result["raw"])
+            for raw_item in next_items:
+                normalized, reason = normalize_complex_list_item(raw_item)
+                if normalized is None:
+                    fail_reasons.append(reason or "알 수 없는 오류")
+                else:
+                    parsed_items.append(normalized)
+            items_received += len(next_items)
+            items = next_items
+
+        if len(raw_pages) > 1:
+            job.raw_response = json.dumps(raw_pages)
+            job.duration_ms = int((time.monotonic() - started) * 1000)
+            job.responded_at = datetime.now(timezone.utc)
+
+    else:  # complex_info
+        json_body = result.get("json") or {}
+        # kaptCode 형식이 잘못되었거나 서비스 자체 오류일 때는 body.item이 아니라
+        # 이 별도 오류 봉투(OpenAPI_ServiceResponse)로 온다 - 실제 호출로 확인됨.
+        service_err = (json_body.get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader")
+        if service_err:
+            job.error_title = "공식 API 오류 응답"
+            job.error_detail = (
+                f"kaptCode={params.get('kapt_code')}: {service_err.get('returnAuthMsg') or service_err.get('errMsg')} "
+                f"(returnReasonCode={service_err.get('returnReasonCode')})"
+            )
+            db.add(job)
+            await db.commit()
+            await db.refresh(job)
+            return job
+
+        item = (json_body.get("response") or {}).get("body", {}).get("item")
+        job.requested_count = 1 if item else 0
+        if not item:
+            fail_reasons.append(f"kaptCode={params.get('kapt_code')}: 조회 결과가 없습니다 (단지가 존재하지 않거나 서비스에 등록되지 않음)")
+        else:
+            normalized, reason = normalize_complex_info(item, detail=params.get("detail", False))
+            if normalized is None:
+                fail_reasons.append(reason or "알 수 없는 오류")
+            else:
+                parsed_items.append(normalized)
+
+    job.parsed_items = parsed_items
+    job.failed_count = len(fail_reasons)
+    if fail_reasons:
+        job.error_title = f"{len(fail_reasons)}건이 반영 대상에서 제외됨"
+        shown = fail_reasons[:10]
+        job.error_detail = "\n".join(f"- {reason}" for reason in shown)
+        if len(fail_reasons) > len(shown):
+            job.error_detail += f"\n- ...외 {len(fail_reasons) - len(shown)}건 (사유는 위와 동일한 패턴)"
+
+    if pagination_incomplete:
+        incomplete_note = (
+            f"외부 API가 일시적으로 응답하지 않아 전체 {job.requested_count}건 중 {len(parsed_items)}건만 가져왔습니다. "
+            "다시 수집을 시도해 주세요."
+        )
+        if job.error_title:
+            job.error_title = f"{job.error_title} / 일부 페이지 수집 실패"
+            job.error_detail = f"{job.error_detail}\n{incomplete_note}"
+        else:
+            job.error_title = "일부 페이지 수집 실패"
+            job.error_detail = incomplete_note
+
+    job.state = "previewed" if parsed_items else "failed"
+    if not parsed_items and not job.error_title:
+        job.error_title = "반영할 데이터 없음"
+        job.error_detail = _empty_result_detail(kind, params)
+
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
+    job = await db.get(CollectionJob, job_id)
+    if job is None:
+        raise PipelineError("job을 찾을 수 없습니다.")
+    if job.state != "previewed":
+        raise PipelineError(f"previewed 상태의 job만 반영할 수 있습니다 (현재: {job.state}).")
+
+    items = job.parsed_items or []
+    inserted = 0
+    updated = 0
+
+    if job.kind == "sale":
+        for item in items:
+            complex_id = await match_complex_id(db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"])
+            row = {**item, "complex_id": complex_id, "raw_response": item, "source_job_id": job.id}
+            # xmax = 0 이면 이번 커맨드에서 새로 생긴(INSERT) 행, 아니면 기존 행을 UPDATE한 것
+            # (실제 Postgres에서 직접 검증한 트릭: xmin은 insert/update 모두 0이 아니라 구분에 못 씀)
+            result = await db.execute(
+                pg_insert(SaleTransaction)
+                .values(**row)
+                .on_conflict_do_update(
+                    constraint="uq_sale_natural_key",
+                    set_={"complex_id": complex_id},
+                )
+                .returning(SaleTransaction.id, (column("xmax") == 0))
+            )
+            _row_id, was_insert = result.first()
+            if was_insert:
+                inserted += 1
+            else:
+                updated += 1
+
+    elif job.kind == "rent":
+        for item in items:
+            complex_id = await match_complex_id(db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"])
+            row = {**item, "complex_id": complex_id, "raw_response": item, "source_job_id": job.id}
+            result = await db.execute(
+                pg_insert(RentTransaction)
+                .values(**row)
+                .on_conflict_do_update(
+                    constraint="uq_rent_natural_key",
+                    set_={"complex_id": complex_id},
+                )
+                .returning(RentTransaction.id, (column("xmax") == 0))
+            )
+            _row_id, was_insert = result.first()
+            if was_insert:
+                inserted += 1
+            else:
+                updated += 1
+
+    elif job.kind == "complex_list":
+        for item in items:
+            result = await db.execute(
+                pg_insert(Complex)
+                .values(**item, collected_at=datetime.now(timezone.utc))
+                .on_conflict_do_update(
+                    index_elements=[Complex.kapt_code],
+                    set_={"name": item["name"], "bjd_code": item.get("bjd_code"), "sigungu_code": item.get("sigungu_code")},
+                )
+                .returning(Complex.kapt_code, (column("xmax") == 0))
+            )
+            _pk, was_insert = result.first()
+            if was_insert:
+                inserted += 1
+            else:
+                updated += 1
+
+    else:  # complex_info
+        for item in items:
+            existing = await db.get(Complex, item["kapt_code"])
+            detail = job.request_params.get("detail", False)
+            built_date = date.fromisoformat(item["built_date"]) if item.get("built_date") else None
+            if existing is None:
+                new_row = Complex(
+                    kapt_code=item["kapt_code"],
+                    name=item.get("name") or item["kapt_code"],
+                    address=item.get("address"),
+                    road_address=item.get("road_address"),
+                    households=item.get("households"),
+                    built_date=built_date,
+                    bjd_code=item.get("bjd_code"),
+                    sigungu_code=item.get("sigungu_code"),
+                    raw_detail=item if detail else None,
+                    raw_basic=item if not detail else None,
+                    collected_at=datetime.now(timezone.utc),
+                )
+                db.add(new_row)
+                inserted += 1
+            else:
+                if detail:
+                    existing.raw_detail = item
+                else:
+                    existing.name = item.get("name") or existing.name
+                    existing.address = item.get("address") or existing.address
+                    existing.road_address = item.get("road_address") or existing.road_address
+                    existing.households = item.get("households") or existing.households
+                    existing.built_date = built_date or existing.built_date
+                    existing.raw_basic = item
+                existing.collected_at = datetime.now(timezone.utc)
+                updated += 1
+
+    job.added_count = inserted
+    job.updated_count = updated
+    job.state = "success" if not job.failed_count else "warning"
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def list_jobs(db: AsyncSession, *, kind: str | None, state: str | None, page: int, size: int):
+    stmt = select(CollectionJob).order_by(CollectionJob.requested_at.desc())
+    if kind:
+        stmt = stmt.where(CollectionJob.kind == kind)
+    if state:
+        stmt = stmt.where(CollectionJob.state == state)
+    stmt = stmt.offset((page - 1) * size).limit(size)
+    result = await db.execute(stmt)
+    return result.scalars().all()
