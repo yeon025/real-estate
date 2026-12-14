@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface-0: #0b0e14;
+  --color-surface-1: #10151e;
+  --color-surface-2: #151b25;
+  --color-surface-3: #111721;
+  --color-surface-4: #121822;
+
+  --color-border-1: #29313d;
+  --color-border-2: #252e3b;
+  --color-border-3: #222a35;
+  --color-border-4: #303a48;
+
+  --color-text-primary: #f3f4f6;
+  --color-text-secondary: #8995a8;
+  --color-text-tertiary: #697588;
+  --color-text-muted: #5f6a7c;
+
+  --color-accent-blue: #60a5fa;
+  --color-accent-blue-dark: #2c6ab2;
+  --color-accent-teal: #2dd4bf;
+  --color-accent-amber: #fbbf24;
+  --color-accent-red: #f04452;
+  --color-accent-purple: #a78bfa;
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-0);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button:not(:disabled),
+[role="button"]:not(:disabled),
+a,
+select {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+@keyframes progress {
+  from {
+    transform: translateX(-70%);
+  }
+  to {
+    transform: translateX(120%);
+  }
+}
