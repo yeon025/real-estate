@@ -126,7 +126,7 @@ async def test_monthly_series_groups_by_month(client, db_session):
     res = await client.get(f"/api/complexes/{complex_a.kapt_code}/monthly", params={"deal_type": "매매"})
     points = res.json()["points"]
     assert points == [
-        {"month": "24.09", "date": "2024-09-01", "avgAmount": 150000.0, "volume": 2, "max": 200000, "min": 100000},
+        {"month": "24.09", "date": "2024-09-03", "avgAmount": 150000.0, "volume": 2, "max": 200000, "min": 100000},
         {"month": "24.10", "date": "2024-10-01", "avgAmount": 150000.0, "volume": 1, "max": 150000, "min": 150000},
     ]
 

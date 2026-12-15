@@ -321,8 +321,9 @@ async def get_monthly_series(
         bucket = _week_bucket(SaleTransaction.deal_year, SaleTransaction.deal_month, SaleTransaction.deal_day)
         group_cols = (bucket,) if fine else (SaleTransaction.deal_year, SaleTransaction.deal_month)
         amount_col = SaleTransaction.deal_amount
+        avg_day = func.avg(SaleTransaction.deal_day)
         stmt = (
-            select(*group_cols, func.avg(amount_col), func.count(), func.max(amount_col), func.min(amount_col))
+            select(*group_cols, func.avg(amount_col), func.count(), func.max(amount_col), func.min(amount_col), avg_day)
             .where(SaleTransaction.complex_id == complex_id)
             .group_by(*group_cols)
             .order_by(*group_cols)
@@ -333,8 +334,9 @@ async def get_monthly_series(
         amount_col = _rent_amount_col(deal_type, metric)
         bucket = _week_bucket(RentTransaction.deal_year, RentTransaction.deal_month, RentTransaction.deal_day)
         group_cols = (bucket,) if fine else (RentTransaction.deal_year, RentTransaction.deal_month)
+        avg_day = func.avg(RentTransaction.deal_day)
         stmt = (
-            select(*group_cols, func.avg(amount_col), func.count(), func.max(amount_col), func.min(amount_col))
+            select(*group_cols, func.avg(amount_col), func.count(), func.max(amount_col), func.min(amount_col), avg_day)
             .where(RentTransaction.complex_id == complex_id)
             .group_by(*group_cols)
             .order_by(*group_cols)
@@ -356,19 +358,21 @@ async def get_monthly_series(
                 "max": int(mx),
                 "min": int(mn),
             }
-            for week_start, avg, cnt, mx, mn in rows
+            for week_start, avg, cnt, mx, mn, _avg_day in rows
         ]
     else:
+        # 평균점의 x좌표를 매달 1일로 고정하면, 거래가 월말에 몰린 달에서 실거래 산점도와
+        # 동떨어져 보인다 (특히 거래량이 적을 때 두드러짐). 그 달 실거래일의 평균으로 대신한다.
         points = [
             {
                 "month": f"{y % 100:02d}.{m:02d}",
-                "date": date(y, m, 1).isoformat(),
+                "date": date(y, m, round(float(avg_d))).isoformat(),
                 "avgAmount": round(float(avg), 1),
                 "volume": cnt,
                 "max": int(mx),
                 "min": int(mn),
             }
-            for y, m, avg, cnt, mx, mn in rows
+            for y, m, avg, cnt, mx, mn, avg_d in rows
         ]
     return {"dealType": deal_type, "points": points}
 
