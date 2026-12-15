@@ -379,7 +379,7 @@ def _official_price_pnu_or_422(c: Complex) -> str:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "PNU_UNAVAILABLE",
-                "message": "이 단지는 주소/법정동코드 정보가 없어 공시가격을 조회할 수 없습니다. 단지 기본정보를 먼저 수집해 주세요.",
+                "message": "이 단지는 주소 정보가 없어 공시가격을 조회할 수 없습니다. 관리자에게 단지 기본정보 수집을 요청하세요.",
             },
         )
     return pnu
