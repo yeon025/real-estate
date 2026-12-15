@@ -57,7 +57,7 @@ export function PriceLineChart({
       <CardHeader
         eyebrow="PRICE CHART"
         title={title}
-        right={<PillTabs options={['3M', '6M', '1Y', '3Y', '5Y']} value={range} onChange={handleRangeChange} />}
+        right={<PillTabs options={['6M', '1Y', '3Y', '5Y', '10Y']} value={range} onChange={handleRangeChange} />}
       />
       <div className="flex items-center justify-between px-4 py-2.5">
         <div className="flex items-center gap-1.5">

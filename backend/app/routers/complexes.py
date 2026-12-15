@@ -15,13 +15,13 @@ from app.services import official_price_service
 router = APIRouter(prefix="/api", tags=["complexes"])
 
 _PERIOD_MONTHS = {
-    "최근 3개월": 3,
     "최근 6개월": 6,
     "최근 1년": 12,
     "최근 3년": 36,
     "최근 5년": 60,
+    "최근 10년": 120,
 }
-_PERIOD_PATTERN = "^(최근 3개월|최근 6개월|최근 1년|최근 3년|최근 5년|전체)$"
+_PERIOD_PATTERN = "^(최근 6개월|최근 1년|최근 3년|최근 5년|최근 10년|전체)$"
 
 
 def _period_cutoff_key(period: str) -> int | None:
@@ -48,7 +48,7 @@ def _apply_area_filter(stmt, area: float | None, area_col):
     return stmt.where(area_col == Decimal(str(round(area, 2))))
 
 
-_FINE_PERIODS = {"최근 3개월", "최근 6개월"}
+_FINE_PERIODS = {"최근 6개월"}
 
 
 def _rent_amount_col(deal_type: str, metric: str | None):
