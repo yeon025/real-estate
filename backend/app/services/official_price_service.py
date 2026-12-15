@@ -1,5 +1,6 @@
 import asyncio
 import re
+import time
 
 import httpx
 
@@ -41,12 +42,15 @@ async def get_official_price(
     if std_year:
         params["stdrYear"] = std_year
 
+    start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.get(URL, params=params)
     except httpx.RequestError as exc:
-        log_api_call(TITLE, URL, params, error=f"연결/타임아웃 오류: {exc!r}")
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        log_api_call(TITLE, duration_ms=duration_ms, error=exc)
         return {"ok": False, "error": "connection_error", "detail": str(exc)}
+    duration_ms = round((time.perf_counter() - start) * 1000)
 
     parsed_json = None
     try:
@@ -54,14 +58,7 @@ async def get_official_price(
     except ValueError:
         parsed_json = None
 
-    log_api_call(
-        TITLE,
-        str(response.request.url),
-        params,
-        status_code=response.status_code,
-        parsed_json=parsed_json,
-        raw_text=response.text,
-    )
+    log_api_call(TITLE, status_code=response.status_code, duration_ms=duration_ms)
 
     return {
         "ok": response.status_code == 200,

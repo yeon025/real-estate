@@ -1,3 +1,5 @@
+import time
+
 import httpx
 
 from app.config import settings
@@ -23,16 +25,18 @@ async def get_apartment_info(kapt_code: str, detail: bool = False) -> dict:
         key_param_name = "serviceKey"
         title = f"{TITLE} (기본 정보조회)"
 
-    params_for_log = {key_param_name: settings.MOLIT_SERVICE_KEY, "kaptCode": kapt_code}
     query = f"{key_param_name}={settings.MOLIT_SERVICE_KEY}&kaptCode={kapt_code}"
     url = f"{BASE_URL}/{operation}?{query}"
 
+    start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.get(url)
     except httpx.RequestError as exc:
-        log_api_call(title, url, params_for_log, error=f"연결/타임아웃 오류: {exc!r}")
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        log_api_call(title, duration_ms=duration_ms, error=exc)
         return {"ok": False, "error": "connection_error", "detail": str(exc)}
+    duration_ms = round((time.perf_counter() - start) * 1000)
 
     parsed_json = None
     try:
@@ -40,14 +44,7 @@ async def get_apartment_info(kapt_code: str, detail: bool = False) -> dict:
     except ValueError:
         parsed_json = None
 
-    log_api_call(
-        title,
-        url,
-        params_for_log,
-        status_code=response.status_code,
-        parsed_json=parsed_json,
-        raw_text=response.text,
-    )
+    log_api_call(title, status_code=response.status_code, duration_ms=duration_ms)
 
     return {
         "ok": response.status_code == 200,

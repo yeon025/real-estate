@@ -1,3 +1,5 @@
+import time
+
 import httpx
 
 from app.config import settings
@@ -12,12 +14,6 @@ OPERATION = "getSigunguAptList4"
 
 
 async def get_apartment_complexes(sigungu_code: str, page_no: int = 1, num_of_rows: int = 10) -> dict:
-    params_for_log = {
-        "serviceKey": settings.MOLIT_SERVICE_KEY,
-        "sigunguCode": sigungu_code,
-        "pageNo": page_no,
-        "numOfRows": num_of_rows,
-    }
     query = (
         f"serviceKey={settings.MOLIT_SERVICE_KEY}"
         f"&sigunguCode={sigungu_code}"
@@ -26,14 +22,15 @@ async def get_apartment_complexes(sigungu_code: str, page_no: int = 1, num_of_ro
     )
     url = f"{BASE_URL}/{OPERATION}?{query}"
 
-    title = TITLE
-
+    start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.get(url)
     except httpx.RequestError as exc:
-        log_api_call(title, url, params_for_log, error=f"연결/타임아웃 오류: {exc!r}")
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        log_api_call(TITLE, duration_ms=duration_ms, error=exc)
         return {"ok": False, "error": "connection_error", "detail": str(exc)}
+    duration_ms = round((time.perf_counter() - start) * 1000)
 
     parsed_json = None
     try:
@@ -41,14 +38,7 @@ async def get_apartment_complexes(sigungu_code: str, page_no: int = 1, num_of_ro
     except ValueError:
         parsed_json = None
 
-    log_api_call(
-        title,
-        url,
-        params_for_log,
-        status_code=response.status_code,
-        parsed_json=parsed_json,
-        raw_text=response.text,
-    )
+    log_api_call(TITLE, status_code=response.status_code, duration_ms=duration_ms)
 
     return {
         "ok": response.status_code == 200,

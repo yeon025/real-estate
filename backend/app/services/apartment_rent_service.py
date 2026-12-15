@@ -1,3 +1,5 @@
+import time
+
 import httpx
 
 from app.config import settings
@@ -9,13 +11,6 @@ TITLE = "국토교통부 아파트 전월세 실거래가"
 
 async def get_apartment_rents(lawd_cd: str, deal_ymd: str, page_no: int = 1, num_of_rows: int = 10) -> dict:
     """RTMSDataSvcAptRent/getRTMSDataSvcAptRent 호출 (실제 호출로 검증 완료, resultCode 000 확인됨)."""
-    params_for_log = {
-        "serviceKey": settings.MOLIT_SERVICE_KEY,
-        "LAWD_CD": lawd_cd,
-        "DEAL_YMD": deal_ymd,
-        "pageNo": page_no,
-        "numOfRows": num_of_rows,
-    }
     query = (
         f"serviceKey={settings.MOLIT_SERVICE_KEY}"
         f"&LAWD_CD={lawd_cd}"
@@ -25,12 +20,15 @@ async def get_apartment_rents(lawd_cd: str, deal_ymd: str, page_no: int = 1, num
     )
     url = f"{BASE_URL}?{query}"
 
+    start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.get(url)
     except httpx.RequestError as exc:
-        log_api_call(TITLE, url, params_for_log, error=f"연결/타임아웃 오류: {exc!r}")
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        log_api_call(TITLE, duration_ms=duration_ms, error=exc)
         return {"ok": False, "error": "connection_error", "detail": str(exc)}
+    duration_ms = round((time.perf_counter() - start) * 1000)
 
     parsed_json = None
     try:
@@ -38,14 +36,7 @@ async def get_apartment_rents(lawd_cd: str, deal_ymd: str, page_no: int = 1, num
     except ValueError:
         parsed_json = None
 
-    log_api_call(
-        TITLE,
-        url,
-        params_for_log,
-        status_code=response.status_code,
-        parsed_json=parsed_json,
-        raw_text=response.text,
-    )
+    log_api_call(TITLE, status_code=response.status_code, duration_ms=duration_ms)
 
     return {
         "ok": response.status_code == 200,
