@@ -37,9 +37,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen bg-surface-0 text-text-primary">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <Header />
-        <main className="flex-1 overflow-y-auto px-6 pb-10 pt-4">
+        <main className="px-6 pb-10 pt-4">
           {loading ? (
             <CenteredNotice>불러오는 중입니다...</CenteredNotice>
           ) : apartments.length === 0 ? (
