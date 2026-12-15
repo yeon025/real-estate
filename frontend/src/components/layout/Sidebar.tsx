@@ -73,41 +73,43 @@ export function Sidebar() {
           <span className="text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">관심 아파트</span>
           <span className="text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">{apartments.length}</span>
         </div>
-        {apartments.slice(0, 5).map((apt, index) => {
-          const active = index === selectedIndex
-          return (
-            <div
-              key={apt.id}
-              className={clsx('group flex w-full items-center rounded-md px-2.5 py-2.5', active && 'bg-[#171e29]')}
-            >
-              <button type="button" onClick={() => handleSelect(index)} className="flex flex-1 items-center gap-2.5 text-left">
-                <span
-                  className={clsx(
-                    'size-1.5 shrink-0 rounded-full',
-                    active ? 'bg-accent-blue shadow-[0_0_0_3px_rgba(96,165,250,0.13)]' : 'bg-[#3e495a]',
-                  )}
-                />
-                <span className="flex flex-col">
-                  <span className={clsx('text-[12px] font-medium', active ? 'text-[#eef2f8]' : 'text-text-secondary')}>
-                    {apt.name}
-                  </span>
-                  <span className="text-[10px] text-text-muted">{apt.dong}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void removeFavorite(apt.id)
-                }}
-                aria-label={`${apt.name} 관심 아파트 삭제`}
-                className="shrink-0 rounded p-1 text-text-muted opacity-0 hover:text-accent-red group-hover:opacity-100"
+        <div className="scroll-hover -mr-1 max-h-[240px] overflow-y-auto pr-1">
+          {apartments.map((apt, index) => {
+            const active = index === selectedIndex
+            return (
+              <div
+                key={apt.id}
+                className={clsx('group flex h-12 w-full items-center rounded-md px-2.5', active && 'bg-[#171e29]')}
               >
-                <Icon name="close" size={14} />
-              </button>
-            </div>
-          )
-        })}
+                <button type="button" onClick={() => handleSelect(index)} className="flex flex-1 items-center gap-2.5 text-left">
+                  <span
+                    className={clsx(
+                      'size-1.5 shrink-0 rounded-full',
+                      active ? 'bg-accent-blue shadow-[0_0_0_3px_rgba(96,165,250,0.13)]' : 'bg-[#3e495a]',
+                    )}
+                  />
+                  <span className="flex flex-col">
+                    <span className={clsx('text-[12px] font-medium', active ? 'text-[#eef2f8]' : 'text-text-secondary')}>
+                      {apt.name}
+                    </span>
+                    <span className="text-[10px] text-text-muted">{apt.dong}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void removeFavorite(apt.id)
+                  }}
+                  aria-label={`${apt.name} 관심 아파트 삭제`}
+                  className="shrink-0 rounded p-1 text-text-muted opacity-0 hover:text-accent-red group-hover:opacity-100"
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
         <button
           type="button"
           onClick={() => openSearchModal()}
