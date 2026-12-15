@@ -1,48 +1,32 @@
-import json
-from typing import Any
+import logging
 
+from app.logging_config import get_request_id
 
-def _mask(key: str, value: Any) -> Any:
-    if not isinstance(value, str) or "key" not in key.lower():
-        return value
-    if len(value) <= 10:
-        return "*" * len(value)
-    return f"{value[:6]}...{value[-4:]}"
+logger = logging.getLogger("app")
 
 
 def log_api_call(
     title: str,
-    url: str,
-    params: dict[str, Any],
     status_code: int | None = None,
-    parsed_json: Any | None = None,
-    raw_text: str | None = None,
-    error: str | None = None,
+    duration_ms: int | None = None,
+    error: BaseException | str | None = None,
 ) -> None:
-    print("=" * 50)
-    print(f"[API TEST] {title}")
-    print("=" * 50)
-    print()
-    print("[REQUEST]")
-    print(f"URL: {url}")
-    print("PARAMETERS:")
-    for key, value in params.items():
-        print(f"- {key}: {_mask(key, value)}")
-    print()
+    req_id = get_request_id()
 
-    if error:
-        print("[ERROR]")
-        print(error)
-        print("=" * 50)
+    if error is not None:
+        if isinstance(error, BaseException):
+            error_type = type(error).__name__
+            error_msg = str(error)
+        else:
+            error_type, error_msg = "Error", str(error)
+        parts = [f"req_id={req_id}", f"error_type={error_type}", f'error_msg="{error_msg}"']
+        logger.error(f"외부 API 호출 실패: {title} | " + " | ".join(parts), stacklevel=2)
         return
 
-    print("[RESPONSE]")
-    print(f"HTTP STATUS: {status_code}")
-    print()
-    if parsed_json is not None:
-        print("[JSON RESPONSE]")
-        print(json.dumps(parsed_json, ensure_ascii=False, indent=2))
-    else:
-        print("[RAW RESPONSE] (JSON이 아니거나 파싱에 실패하여 원본 응답을 그대로 출력합니다)")
-        print(raw_text)
-    print("=" * 50)
+    parts = []
+    if status_code is not None:
+        parts.append(f"status={status_code}")
+    if duration_ms is not None:
+        parts.append(f"time={duration_ms}ms")
+    parts.append(f"req_id={req_id}")
+    logger.info(f"외부 API 호출 완료: {title} | " + " | ".join(parts), stacklevel=2)

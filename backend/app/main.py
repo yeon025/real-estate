@@ -1,13 +1,17 @@
+import logging
 import sys
+import time
+import uuid
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.logging_config import build_logged_path, configure_logging, reset_request_id, set_request_id
 from app.routers import admin, auth, complexes
 from app.services import (
     apartment_info_service,
@@ -16,6 +20,9 @@ from app.services import (
     complex_service,
     official_price_service,
 )
+
+configure_logging(settings.LOG_LEVEL)
+logger = logging.getLogger("app")
 
 app = FastAPI(
     title="APT Analytics API",
@@ -29,6 +36,49 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    req_id = uuid.uuid4().hex[:8]
+    token = set_request_id(req_id)
+    start = time.perf_counter()
+    path = build_logged_path(request.url.path, request.url.query)
+    logger.info(f"{request.method} {path} 요청 시작 | req_id={req_id}")
+
+    try:
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            duration_ms = round((time.perf_counter() - start) * 1000)
+            logger.error(
+                f"{request.method} {path} 요청 완료 "
+                f"| status=500 | time={duration_ms}ms | req_id={req_id} "
+                f'| error_type={type(exc).__name__} | error_msg="{exc}"'
+            )
+            raise
+
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        status = response.status_code
+        if status >= 500:
+            level = logging.ERROR
+        elif status >= 400:
+            level = logging.WARNING
+        else:
+            level = logging.INFO
+
+        message = f"{request.method} {path} 요청 완료"
+        if level == logging.INFO and duration_ms > settings.SLOW_REQUEST_THRESHOLD_MS:
+            level = logging.WARNING
+            message += f" (느린 응답, 기준={settings.SLOW_REQUEST_THRESHOLD_MS}ms)"
+
+        logger.log(level, f"{message} | status={status} | time={duration_ms}ms | req_id={req_id}")
+        return response
+    finally:
+        reset_request_id(token)
 
 app.include_router(auth.router)
 app.include_router(complexes.router)

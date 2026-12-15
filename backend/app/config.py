@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # 이 이메일 목록에 해당하면 최초 로그인 시 role=admin 으로 생성된다.
     ADMIN_EMAILS: str = ""
 
+    LOG_LEVEL: str = "INFO"
+    # 응답 소요 시간이 이 값(ms)을 넘으면 INFO 로그를 WARNING으로 승격한다.
+    SLOW_REQUEST_THRESHOLD_MS: int = 3000
+
     @property
     def admin_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()}
