@@ -1,8 +1,9 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { Icon } from '../ui/Icon'
 import { useApartment } from '../../context/ApartmentContext'
 import { useAuth } from '../../auth'
+import { SidebarShell, type SidebarNavItem } from './SidebarShell'
 
 const NAV_ICON_PATHS = {
   dashboard: (
@@ -27,13 +28,6 @@ const NAV_ICON_PATHS = {
       <path d="M6 5.25H8.25M6 8.25H8.25M6 11.25H8.25M1.5 15.75H16.5" />
     </>
   ),
-  integrated: (
-    <>
-      <path d="M9 2.25L2.25 6L9 9.75L15.75 6L9 2.25Z" />
-      <path d="M2.25 9L9 12.75L15.75 9" />
-      <path d="M2.25 12L9 15.75L15.75 12" />
-    </>
-  ),
 } as const
 
 function NavIcon({ name, active }: { name: keyof typeof NAV_ICON_PATHS; active: boolean }) {
@@ -55,17 +49,17 @@ function NavIcon({ name, active }: { name: keyof typeof NAV_ICON_PATHS; active: 
   )
 }
 
-const navItems = [
-  { to: '/dashboard', label: '대시보드', icon: 'dashboard' as const },
-  { to: '/transactions', label: '실거래가 분석', icon: 'transactions' as const },
-  { to: '/official-value', label: '공시가격 분석', icon: 'official' as const },
-  { to: '/integrated', label: '통합 가격 분석', icon: 'integrated' as const },
+const navItems: SidebarNavItem[] = [
+  { to: '/dashboard', label: '대시보드', icon: (active) => <NavIcon name="dashboard" active={active} /> },
+  { to: '/transactions', label: '실거래가 분석', icon: (active) => <NavIcon name="transactions" active={active} /> },
+  { to: '/official-value', label: '공시가격 분석', icon: (active) => <NavIcon name="official" active={active} /> },
 ]
 
 export function Sidebar() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { apartments, selectedIndex, selectApartment, openSearchModal, openLogoutModal } = useApartment()
+  const { apartments, selectedIndex, selectApartment, removeFavorite, openSearchModal, openLogoutModal } =
+    useApartment()
 
   const handleSelect = (index: number) => {
     selectApartment(index)
@@ -73,57 +67,20 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="flex h-screen w-[244px] shrink-0 flex-col border-r border-border-1 bg-surface-1">
-      <div className="flex h-[76px] items-center gap-3 border-b border-border-1 px-5">
-        <div className="flex size-8 items-center justify-center rounded-md bg-[#2d71d5] text-sm font-bold text-white">A</div>
-        <div>
-          <p className="text-[17px] font-bold tracking-tight text-text-primary">APT Analytics</p>
-          <p className="text-[11px] font-semibold tracking-[1.4px] text-text-tertiary">PROPERTY DATA TERMINAL</p>
+    <SidebarShell subtitle="DATA TERMINAL" sectionLabel="Analytics" navItems={navItems}>
+      <div className="border-t border-border-1 px-2.5 pb-3 pt-4">
+        <div className="flex items-start justify-between px-2.5 pb-2">
+          <span className="text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">관심 아파트</span>
+          <span className="text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">{apartments.length}</span>
         </div>
-      </div>
-
-      <nav className="flex flex-col gap-0.5 px-2.5 py-4">
-        <p className="px-2.5 pb-2 text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">Analytics</p>
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              clsx(
-                'relative flex h-10 items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors',
-                isActive ? 'bg-[#1c2838] text-[#eaf2ff]' : 'text-text-secondary hover:bg-surface-3',
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {isActive && <span className="absolute -left-2.5 h-[18px] w-0.5 rounded-r bg-accent-blue" />}
-                <NavIcon name={item.icon} active={isActive} />
-                {item.label}
-              </>
-            )}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className="flex flex-1 flex-col justify-end">
-        <div className="border-t border-border-1 px-2.5 pb-3 pt-4">
-          <div className="flex items-start justify-between px-2.5 pb-2">
-            <span className="text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">관심 아파트</span>
-            <span className="text-[11px] font-bold uppercase tracking-[1.3px] text-text-muted">{apartments.length}</span>
-          </div>
-          {apartments.slice(0, 3).map((apt, index) => {
-            const active = index === selectedIndex
-            return (
-              <button
-                key={apt.name}
-                type="button"
-                onClick={() => handleSelect(index)}
-                className={clsx(
-                  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2.5 text-left',
-                  active && 'bg-[#171e29]',
-                )}
-              >
+        {apartments.slice(0, 5).map((apt, index) => {
+          const active = index === selectedIndex
+          return (
+            <div
+              key={apt.id}
+              className={clsx('group flex w-full items-center rounded-md px-2.5 py-2.5', active && 'bg-[#171e29]')}
+            >
+              <button type="button" onClick={() => handleSelect(index)} className="flex flex-1 items-center gap-2.5 text-left">
                 <span
                   className={clsx(
                     'size-1.5 shrink-0 rounded-full',
@@ -137,39 +94,50 @@ export function Sidebar() {
                   <span className="text-[10px] text-text-muted">{apt.dong}</span>
                 </span>
               </button>
-            )
-          })}
-          <button
-            type="button"
-            onClick={() => openSearchModal()}
-            className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[#344052] text-[11px] text-text-secondary hover:border-accent-blue hover:text-accent-blue"
-          >
-            <Icon name="plus" size={16} />
-            관심 아파트 추가
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void removeFavorite(apt.id)
+                }}
+                aria-label={`${apt.name} 관심 아파트 삭제`}
+                className="shrink-0 rounded p-1 text-text-muted opacity-0 hover:text-accent-red group-hover:opacity-100"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          )
+        })}
+        <button
+          type="button"
+          onClick={() => openSearchModal()}
+          className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[#344052] text-[11px] text-text-secondary hover:border-accent-blue hover:text-accent-blue"
+        >
+          <Icon name="plus" size={16} />
+          관심 아파트 추가
+        </button>
+      </div>
 
-        <div className="border-t border-border-1 px-2.5 py-2">
-          {user?.role === 'admin' && (
-            <button
-              type="button"
-              onClick={() => navigate('/admin/dashboard')}
-              className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-surface-3"
-            >
-              <Icon name="shield" />
-              관리자 페이지로 이동
-            </button>
-          )}
+      <div className="border-t border-border-1 px-2.5 py-2">
+        {user?.role === 'admin' && (
           <button
             type="button"
-            onClick={openLogoutModal}
+            onClick={() => navigate('/admin/dashboard')}
             className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-surface-3"
           >
-            <Icon name="logout" />
-            로그아웃
+            <Icon name="shield" />
+            관리자 페이지로 이동
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={openLogoutModal}
+          className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-surface-3"
+        >
+          <Icon name="logout" />
+          로그아웃
+        </button>
       </div>
-    </aside>
+    </SidebarShell>
   )
 }

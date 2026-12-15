@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useAuth } from '../auth'
-import { addFavorite as apiAddFavorite, getFavorites, setActiveComplex } from '../api/endpoints'
+import {
+  addFavorite as apiAddFavorite,
+  removeFavorite as apiRemoveFavorite,
+  getFavorites,
+  setActiveComplex,
+} from '../api/endpoints'
 import type { ApiComplex } from '../types'
 
 export interface Apartment {
@@ -28,6 +33,7 @@ interface ApartmentContextValue {
   selected: Apartment | null
   selectApartment: (index: number) => void
   addFavorite: (complexId: string) => Promise<void>
+  removeFavorite: (complexId: string) => Promise<void>
   searchModal: boolean
   openSearchModal: () => void
   closeSearchModal: () => void
@@ -84,6 +90,21 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     void setActiveComplex(complexId)
   }, [])
 
+  const removeFavorite = useCallback(async (complexId: string) => {
+    await apiRemoveFavorite(complexId)
+    setApartments((prev) => prev.filter((a) => a.id !== complexId))
+    setSelectedId((prev) => (prev === complexId ? null : prev))
+  }, [])
+
+  // 선택돼 있던 관심 아파트가 삭제되면(또는 목록이 비어 있다가 채워지면) 남은 것 중 첫 번째를 자동 선택한다.
+  useEffect(() => {
+    if (selectedId === null && apartments.length > 0) {
+      const fallbackId = apartments[0].id
+      setSelectedId(fallbackId)
+      void setActiveComplex(fallbackId)
+    }
+  }, [selectedId, apartments])
+
   const value: ApartmentContextValue = {
     apartments,
     loading,
@@ -91,6 +112,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     selected,
     selectApartment,
     addFavorite,
+    removeFavorite,
     searchModal,
     openSearchModal: () => setSearchModal(true),
     closeSearchModal: () => setSearchModal(false),
