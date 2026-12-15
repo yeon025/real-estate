@@ -418,7 +418,7 @@ Response `200` (GET/PUT 공통)
 
 ## 4. 관리자 — 데이터 수집 `[관리자]`
 
-전부 `/api/admin` 하위, `role=admin` 필요. `kind`는 `sale` · `rent` · `complex_list` · `complex_info` · `official_price` 중 하나.
+전부 `/api/admin` 하위, `role=admin` 필요. `/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`는 `sale` · `rent` · `complex_list` · `complex_info` 4개뿐이다. `official_price`(공시가격)는 더 이상 이 파이프라인으로 수집하지 않는다 — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌었고(3장 공시가격 API 참고), `official_price`는 `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이다. `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
 
 > **프론트 연동**: 관리자 콘솔(`frontend/src/admin/`)이 `frontend/src/admin/api/adminApi.ts`를 통해 아래 API를 실제로 호출합니다. 자세한 화면별 매핑은 0장 참고.
 
@@ -444,8 +444,7 @@ Response `200`
     "rangeTo": "2024-9",
     "lastCollectedAt": "2026-12-12T19:21:41Z"
   },
-  "complex": { "storedCount": 50, "lastCollectedAt": "2026-12-12T19:20:56Z" },
-  "official": { "storedCount": 18, "lastCollectedAt": "2026-12-13T05:50:00Z" }
+  "complex": { "storedCount": 50, "lastCollectedAt": "2026-12-12T19:20:56Z" }
 }
 ```
 
@@ -517,7 +516,7 @@ Path: `kind` · Body
 }
 ```
 
-(`kind=complex_list` → `{"sigungu_code": "...", "page_no": 1, "num_of_rows": 100}` · `kind=complex_info` → `{"kapt_code": "A10027875", "detail": false}` · `kind=official_price` → `{"pnu": "...", "dong_nm": "109", "ho_nm": "1001", "std_year": "2024"}`, `dong_nm`/`ho_nm`/`std_year`는 선택)
+(`kind=complex_list` → `{"sigungu_code": "...", "page_no": 1, "num_of_rows": 100}` · `kind=complex_info` → `{"kapt_code": "A10027875", "detail": false}`. `kind=official_price`는 지원하지 않음 — 위 4장 안내 참고)
 
 Response `200`
 

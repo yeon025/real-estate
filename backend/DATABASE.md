@@ -1,6 +1,6 @@
 # 데이터베이스 테이블 목록
 
-PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 마이그레이션은 `alembic/versions/`에 3개 리비전으로 적용되어 있다(`90499b260aff` 초기 스키마 → `b9106aa56cdb` `official_prices` 추가 → `c3f7a1d4e9b2` `user_favorite_complexes` 컬럼 추가). 총 8개 테이블.
+PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 7개 테이블.
 
 모델이 바뀌면 이 문서도 같이 고칠 것 — 자동 생성되지 않는다.
 
@@ -12,14 +12,12 @@ PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 마이그레이션�
 erDiagram
     COMPLEXES ||--o{ SALE_TRANSACTIONS : "complex_id (nullable)"
     COMPLEXES ||--o{ RENT_TRANSACTIONS : "complex_id (nullable)"
-    COMPLEXES ||--o{ OFFICIAL_PRICES : "complex_id (nullable)"
     COMPLEXES ||--o{ USERS : "last_active_complex (nullable)"
     COMPLEXES ||--o{ USER_FAVORITE_COMPLEXES : "complex_id"
     USERS ||--o{ USER_FAVORITE_COMPLEXES : "user_id"
     USERS ||--o| ADMIN_NOTIFICATION_SETTINGS : "admin_user_id"
     COLLECTION_JOBS ||--o{ SALE_TRANSACTIONS : "source_job_id (nullable)"
     COLLECTION_JOBS ||--o{ RENT_TRANSACTIONS : "source_job_id (nullable)"
-    COLLECTION_JOBS ||--o{ OFFICIAL_PRICES : "source_job_id (nullable)"
 
     COMPLEXES {
         varchar kapt_code PK
@@ -43,14 +41,6 @@ erDiagram
         varchar apt_seq
         integer deposit
         integer monthly_rent
-    }
-    OFFICIAL_PRICES {
-        bigint id PK
-        varchar complex_id FK
-        varchar pnu
-        varchar dong_nm
-        varchar ho_nm
-        integer public_price
     }
     COLLECTION_JOBS {
         bigint id PK
@@ -157,30 +147,6 @@ erDiagram
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
 `UNIQUE (apt_seq, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)`
-
----
-
-## `official_prices`
-
-브이월드 `getApartHousingPriceAttr`(공동주택가격 속성정보) 수집 결과. **관리자 "데이터 수집" 파이프라인(call→apply)으로 들어온 기록 전용** — 사용자 화면의 공시가격 조회(`GET /api/complexes/{id}/official-price/units`·`/history`)는 이 테이블을 읽지 않고 브이월드를 그때그때 직접 호출한다. `pnu`(지번코드)는 `kaptCode`와 전혀 다른 체계라 매매/전월세와 동일한 규칙(법정동코드 5자리 + 완전히 같은 이름, 정확히 하나만 걸릴 때)으로 `complexes`와 연결한다.
-
-| 컬럼 | 타입 | 설명 |
-|---|---|---|
-| `id` | `bigserial` PK | |
-| `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, nullable | |
-| `pnu` | `varchar(19)` NOT NULL | |
-| `ld_code` | `varchar(10)` | |
-| `apt_nm` | `varchar(200)` NOT NULL | `aphusNm` |
-| `dong_nm` / `ho_nm` | `varchar(20)` NOT NULL, default `''` | |
-| `floor_nm` | `varchar(20)` | |
-| `exclu_use_ar` | `numeric(7,2)` | `prvuseAr` |
-| `stdr_year` | `smallint` NOT NULL | |
-| `public_price` | `integer` NOT NULL | 만원 (원본 `pblntfPc`는 원 단위라 변환해서 저장) |
-| `raw_response` | `json` NOT NULL | |
-| `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
-| `collected_at` | `timestamptz` NOT NULL, default `now()` | |
-
-`UNIQUE (pnu, dong_nm, ho_nm, stdr_year)`
 
 ---
 

@@ -396,7 +396,7 @@ backend/
 - 라우터 3개: `app/routers/auth.py`, `app/routers/complexes.py`(단지/거래/공시가격, 전부 1~3번 섹션), `app/routers/admin.py`(6번 섹션, 전부 `role=admin` 필요). `app/main.py`의 기존 `/api/test/*` 5개는 손대지 않고 그대로 유지.
 - 당초 5번 섹션에서 계획한 단일 `official-prices` 엔드포인트는, 구현 과정에서 DB에 저장하지 않고 브이월드를 그때그때 호출하는 구조로 바뀌면서 `official-price/units`·`/history`·`/preferred-unit` 3개로 쪼갰다(API_SPEC.md 3장).
 - `GET /api/complexes/{id}/areas`는 사전 분석에 없던 엔드포인트 — 4번 항목의 "관심 전용면적 프리셋" 문제를, 버킷팅 규칙을 설계하는 대신 "실거래에 관측된 값 그대로 노출"하는 방식으로 우회 해결했다.
-- **공시가격(VWorld) 기능**: 처음에는 연결 문제(아래 9.2 참고)로 보류했으나, `domain` 파라미터 누락이 원인임을 찾아 고친 뒤 기능 전체를 구현했다. `official_price`를 다른 4종(sale/rent/complex_list/complex_info)과 동일한 call→apply 파이프라인에 다섯 번째 kind로 추가했고, 매매/전월세와 동일한 "법정동 5자리 + 완전히 같은 이름, 정확히 하나만" 매칭 규칙을 그대로 재사용했다. 실제 호출로 실데이터(서초구 방배동 한 세대의 2014~2022년 공시가격)를 수집·저장하는 것까지 확인했다(9.6 참고).
+- **공시가격(VWorld) 기능**: 처음에는 연결 문제(아래 9.2 참고)로 보류했으나, `domain` 파라미터 누락이 원인임을 찾아 고친 뒤 기능 전체를 구현했다. `official_price`를 다른 4종(sale/rent/complex_list/complex_info)과 동일한 call→apply 파이프라인에 다섯 번째 kind로 추가했고, 매매/전월세와 동일한 "법정동 5자리 + 완전히 같은 이름, 정확히 하나만" 매칭 규칙을 그대로 재사용했다. 실제 호출로 실데이터(서초구 방배동 한 세대의 2014~2022년 공시가격)를 수집·저장하는 것까지 확인했다(9.6 참고). **(갱신) 그 뒤 `official_price`는 collect 파이프라인(`app/collection/pipeline.py`의 `KINDS`)에서 완전히 빠졌다** — 지금은 공시가격을 이 방식으로 수집할 수 없고(`/collect/official_price/call` → `400 INVALID_KIND`), 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로만 제공된다(API_SPEC.md 4장 참고). 아래 9.6의 수집 결과는 당시엔 맞았지만 지금은 재현되지 않는 기록이다.
 
 ## 9.2 구현하지 않은 API 및 사유
 
@@ -414,6 +414,8 @@ backend/
 
 `complexes`, `sale_transactions`, `rent_transactions`, `collection_jobs`, `users`, `user_favorite_complexes`, `admin_notification_settings`, **`official_prices`(추가)** — 총 8개. 사전 분석에서 제안했던 `dataset_settings`(스케줄러 설정)만 위 9.2 사유로 만들지 않았다.
 
+**(갱신) `official_prices`는 그 뒤 리비전 `41139359251a`로 완전히 drop됐다** — 쓰는 코드 경로가 끝까지 없었던 게 확인돼서(`OfficialPrice` 모델, `admin.py`의 관련 통계, 프론트 `official` 필드까지 전부 같이 제거) 테이블째로 정리했다. 현재는 7개 테이블이 남아있다.
+
 **(추가) `user_favorite_complexes` 컬럼 확장**: 공시가격 "선호 동/호" 저장 기능을 위해 `preferred_dong`, `preferred_ho`(둘 다 `varchar(20)`, nullable) 컬럼을 추가했다 — 즐겨찾기한 단지별로 공시가격 조회 시 기본으로 쓸 동/호를 저장하기 위함 (9.1의 `official-price/preferred-unit` 엔드포인트).
 
 ## 9.4 마이그레이션 결과
@@ -425,6 +427,8 @@ INFO [alembic.runtime.migration] Running upgrade 90499b260aff -> b9106aa56cdb, a
 INFO [alembic.runtime.migration] Running upgrade b9106aa56cdb -> c3f7a1d4e9b2, add preferred dong/ho to user_favorite_complexes
 ```
 Docker로 띄운 PostgreSQL 16(`apt-analytics-postgres`, 포트 5433)에 실제로 적용해 8개 테이블 생성을 `\dt`로 확인했다. 두 번째 리비전(`official_prices` 추가)은 `collection_jobs.ck_job_kind` CHECK 제약 변경도 같이 포함하는데, 이건 autogenerate가 감지하지 못해 수동으로 추가했다. 세 번째 리비전은 `user_favorite_complexes`에 컬럼 2개만 추가하는 단순 변경이다.
+
+**(갱신)** 네 번째 리비전 `41139359251a`(`drop official_prices table`)가 그 뒤 추가됐다 — `alembic revision --autogenerate`로 생성, `alembic upgrade head`로 적용 확인(`official_prices` drop 외 다른 변경 없음). 지금 `alembic upgrade head` 기준 테이블은 7개다.
 
 ## 9.5 테스트 결과
 
@@ -452,7 +456,7 @@ pytest -m real_api     # 7개, 실제 국토교통부/브이월드 API 호출, 2
 | 비로그인으로 관리자 API 호출 | ✅ 401 |
 | 일반 사용자로 관리자 API 호출 | ✅ 403 |
 | `complex_list`(서초구, 200건) → apply | ✅ 200 insert |
-| `official_price`(방배동 롯데캐슬아르떼 특정 세대, 2014~2022) → apply | ✅ 8 insert / 2 update(원본 자체에 있던 중복이 자연키로 처리됨). 단지명 표기 차이("롯데캐슬아르떼" vs 등록된 "방배롯데캐슬아르떼")로 실제로는 매칭 안 됨(`complex_id = NULL`) — 매칭 규칙이 설계대로 "불확실하면 연결 안 함"으로 동작 |
+| `official_price`(방배동 롯데캐슬아르떼 특정 세대, 2014~2022) → apply | ✅ 8 insert / 2 update(원본 자체에 있던 중복이 자연키로 처리됨). 단지명 표기 차이("롯데캐슬아르떼" vs 등록된 "방배롯데캐슬아르떼")로 실제로는 매칭 안 됨(`complex_id = NULL`) — 매칭 규칙이 설계대로 "불확실하면 연결 안 함"으로 동작. **(갱신) 그 뒤 `official_price`가 파이프라인 `KINDS`에서 빠지면서 이 호출 자체가 더 이상 안 됨** — 위 9.1 참고 |
 | `GET /api/complexes/{id}/official-price/units`·`/history`의 그룹핑/전년대비 계산 | ✅ (매칭 실패로 라이브 데모 복잡단지에는 안 걸림 — `tests/test_api.py::test_official_price_units_and_history_are_fetched_live_not_from_db`로 별도 검증) |
 | Google 로그인 전체 플로우 | ✅ **(갱신) 해결됨** — `redirect_uri_mismatch`는 `GOOGLE_REDIRECT_URI`와 Google Cloud Console에 등록한 "승인된 리디렉션 URI"가 `localhost`/`127.0.0.1` 표기만 서로 달랐던 것이 원인. 통일한 뒤 정상 동작 |
 
