@@ -152,9 +152,6 @@ export function DashboardPage() {
   return (
     <AppShell>
       <div className="pt-1">
-        <div className="flex items-center gap-2">
-          <span className="rounded border border-[#225d58] bg-[#163330] px-1.5 py-1 text-[10px] text-[#43d9c3]">분석 중</span>
-        </div>
         <h1 className="pt-2 text-[24px] font-semibold tracking-tight text-text-primary">{selected.name}</h1>
         <div className="flex items-center gap-2 pt-1.5 text-[12px] text-text-secondary">
           <span>{selected.dong}</span>

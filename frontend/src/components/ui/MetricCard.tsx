@@ -26,11 +26,11 @@ export function MetricCard({ label, value, change, meta, meta2, dot, gradient }:
       <p className="pt-2.5 text-[20px] font-semibold tracking-tight text-text-primary">{value}</p>
       {(meta || change) && (
         <div className="flex w-full items-center justify-between pt-2.5">
-          <span className="text-[10px] text-text-muted">{meta}</span>
+          <span className="text-[12px] text-text-muted">{meta}</span>
           {change && <span className="text-[11px] font-semibold text-accent-red">{change}</span>}
         </div>
       )}
-      {meta2 && <span className="pt-0.5 text-[10px] text-text-muted">{meta2}</span>}
+      {meta2 && <span className="pt-0.5 text-[12px] text-text-muted">{meta2}</span>}
     </div>
   )
 }
