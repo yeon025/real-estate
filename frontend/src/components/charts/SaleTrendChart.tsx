@@ -28,6 +28,8 @@ function formatEokFull(value: number) {
   return `${eok}억 ${man.toLocaleString()}만`;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 function formatAxisDate(ts: number, fine: boolean) {
   const d = new Date(ts);
   return fine
@@ -99,6 +101,14 @@ export function SaleTrendChart({
 }) {
   const [visible, setVisible] = useState({ avg: true, actual: true });
 
+  // 거래량이 1건뿐이면 평균(월 시작일)과 실거래(거래일)의 x좌표가 달라
+  // 그래프 양 끝에 따로 찍힌다. 비교할 추이가 없는 경우이므로 같은 x에
+  // 모아 중앙에 함께 보여준다.
+  const isSinglePoint = actualData.length <= 1 && avgData.length <= 1 && actualData.length + avgData.length > 0;
+  const centerX = isSinglePoint ? actualData[0]?.x ?? avgData[0]?.x : undefined;
+  const chartAvgData = centerX != null ? avgData.map((p) => ({ ...p, x: centerX })) : avgData;
+  const chartActualData = centerX != null ? actualData.map((p) => ({ ...p, x: centerX })) : actualData;
+
   return (
     <Card className="flex flex-col">
       <CardHeader eyebrow={eyebrow} title={title} right={right} />
@@ -123,7 +133,8 @@ export function SaleTrendChart({
             <XAxis
               dataKey="x"
               type="number"
-              domain={["dataMin", "dataMax"]}
+              domain={centerX != null ? [centerX - DAY_MS, centerX + DAY_MS] : ["dataMin", "dataMax"]}
+              ticks={centerX != null ? [centerX] : undefined}
               tickFormatter={(ts) => formatAxisDate(Number(ts), fine)}
               tick={{ fill: "#647084", fontSize: 11 }}
               axisLine={{ stroke: "#293441" }}
@@ -140,18 +151,18 @@ export function SaleTrendChart({
             <Tooltip content={<TrendTooltip />} />
             {visible.avg && (
               <Line
-                data={avgData}
+                data={chartAvgData}
                 type="monotone"
                 dataKey="y"
                 stroke={color}
                 strokeWidth={2}
-                dot={false}
+                dot={isSinglePoint ? { r: 4, fill: color, strokeWidth: 0 } : false}
                 isAnimationActive={false}
               />
             )}
             {visible.actual && (
               <Scatter
-                data={actualData}
+                data={chartActualData}
                 dataKey="y"
                 fill={actualColor}
                 fillOpacity={0.4}
