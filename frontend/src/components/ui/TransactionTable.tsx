@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import clsx from 'clsx'
 import type { Transaction } from '../../types'
 import { Card, CardHeader } from './Card'
 import { DealTag } from './Badge'
@@ -29,6 +30,11 @@ export function TransactionTable({
 }: TransactionTableProps) {
   const rows = transactions
   const totalPages = Math.max(1, Math.ceil((total ?? transactions.length) / pageSize))
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null)
+
+  useEffect(() => {
+    setExpandedIndex(null)
+  }, [transactions])
 
   return (
     <Card className="overflow-hidden">
@@ -48,24 +54,81 @@ export function TransactionTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((tx, i) => (
-              <tr key={i} className="border-t border-border-3">
-                <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.date}</td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  <DealTag type={tx.type} />
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.area}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.floor}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.deposit}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.rent}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-[12px] font-semibold text-[#e1e6ed]">{tx.amount}</td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  <button type="button" aria-label="상세 보기">
-                    <img src={rowChevron} alt="" className="size-3.5 opacity-70" />
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {rows.map((tx, i) => {
+              const expanded = expandedIndex === i
+              return (
+                <Fragment key={i}>
+                  <tr className="border-t border-border-3">
+                    <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.date}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <DealTag type={tx.type} />
+                        {tx.cancelled && (
+                          <span className="rounded bg-[#3a1f24] px-1.5 py-0.5 text-[10px] font-semibold text-accent-red">
+                            해제
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.area}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.floor}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.deposit}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[12px] text-text-secondary">{tx.rent}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[12px] font-semibold text-[#e1e6ed]">{tx.amount}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <button
+                        type="button"
+                        aria-label={expanded ? '상세 닫기' : '상세 보기'}
+                        onClick={() => setExpandedIndex(expanded ? null : i)}
+                      >
+                        <img
+                          src={rowChevron}
+                          alt=""
+                          className={clsx('size-3.5 opacity-70 transition-transform', expanded && 'rotate-90')}
+                        />
+                      </button>
+                    </td>
+                  </tr>
+                  {expanded && (
+                    <tr className="border-t border-border-3 bg-surface-3/60">
+                      <td colSpan={columns.length} className="px-4 py-3 text-[11px] text-text-secondary">
+                        {tx.type === '매매' ? (
+                          <div className="flex flex-wrap gap-x-6 gap-y-1.5">
+                            <span>
+                              거래유형{' '}
+                              <strong className="font-medium text-text-primary">{tx.dealingType ?? '미제공'}</strong>
+                            </span>
+                            <span>
+                              해제 여부{' '}
+                              <strong className="font-medium text-text-primary">
+                                {tx.cancelled ? '해제됨' : '정상 거래'}
+                              </strong>
+                            </span>
+                            {tx.cancelled && (
+                              <span>
+                                해제사유발생일{' '}
+                                <strong className="font-medium text-text-primary">{tx.cancelledDate ?? '미제공'}</strong>
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-x-6 gap-y-1.5">
+                            <span>
+                              계약구분{' '}
+                              <strong className="font-medium text-text-primary">{tx.contractType ?? '미제공'}</strong>
+                            </span>
+                            <span>
+                              계약기간{' '}
+                              <strong className="font-medium text-text-primary">{tx.contractTerm ?? '미제공'}</strong>
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>

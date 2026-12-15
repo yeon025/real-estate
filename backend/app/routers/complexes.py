@@ -217,6 +217,13 @@ async def get_transactions(
                 "deposit": None,
                 "rent": None,
                 "amount": r.deal_amount,
+                "dealingType": r.dealing_gbn,
+                # cdealType은 국토부 API가 해제된 거래에만 "O"를 채워 보내는 필드라
+                # 값이 없는 것 자체가 "해제 아님"이라는 뜻이다(추정이 아님).
+                "cancelled": r.cdeal_type == "O",
+                "cancelledDate": r.cdeal_day,
+                "contractType": None,
+                "contractTerm": None,
             }
             for r in rows
         ]
@@ -252,6 +259,11 @@ async def get_transactions(
                 "deposit": r.deposit,
                 "rent": r.monthly_rent or None,
                 "amount": None,
+                "dealingType": None,
+                "cancelled": False,
+                "cancelledDate": None,
+                "contractType": r.contract_type,
+                "contractTerm": r.contract_term,
             }
             for r in rows
         ]

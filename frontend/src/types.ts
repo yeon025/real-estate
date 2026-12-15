@@ -8,6 +8,11 @@ export interface Transaction {
   deposit: string
   rent: string
   amount: string
+  dealingType: string | null
+  cancelled: boolean
+  cancelledDate: string | null
+  contractType: string | null
+  contractTerm: string | null
 }
 
 export interface MonthlyPricePoint {
@@ -48,6 +53,11 @@ export interface ApiTransaction {
   deposit: number | null
   rent: number | null
   amount: number | null
+  dealingType: string | null
+  cancelled: boolean
+  cancelledDate: string | null
+  contractType: string | null
+  contractTerm: string | null
 }
 
 export interface ApiStats {
