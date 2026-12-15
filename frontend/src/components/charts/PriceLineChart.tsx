@@ -17,6 +17,14 @@ function formatEok(value: number) {
   return `${Math.round(value / 10000)}억`
 }
 
+function formatEokFull(value: number) {
+  const eok = Math.floor(value / 10000)
+  const man = Math.round(value % 10000)
+  if (eok === 0) return `${man.toLocaleString()}만`
+  if (man === 0) return `${eok}억`
+  return `${eok}억 ${man.toLocaleString()}만`
+}
+
 function TooltipCard({ active, payload, label }: any) {
   const entries = payload?.filter((p: any) => p.value != null) ?? []
   if (!active || !entries.length) return null
@@ -29,7 +37,7 @@ function TooltipCard({ active, payload, label }: any) {
             <span className="size-1.5 rounded-full" style={{ backgroundColor: p.color }} />
             {p.name}
           </span>
-          <span className="font-bold text-text-primary">{formatEok(p.value)}</span>
+          <span className="font-bold text-text-primary">{formatEokFull(p.value)}</span>
         </div>
       ))}
     </div>

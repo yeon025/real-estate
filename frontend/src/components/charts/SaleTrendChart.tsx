@@ -20,6 +20,14 @@ function formatEok(value: number) {
   return `${Math.round(value / 10000)}억`;
 }
 
+function formatEokFull(value: number) {
+  const eok = Math.floor(value / 10000);
+  const man = Math.round(value % 10000);
+  if (eok === 0) return `${man.toLocaleString()}만`;
+  if (man === 0) return `${eok}억`;
+  return `${eok}억 ${man.toLocaleString()}만`;
+}
+
 function formatAxisDate(ts: number, fine: boolean) {
   const d = new Date(ts);
   return fine
@@ -30,7 +38,6 @@ function formatAxisDate(ts: number, fine: boolean) {
 function TrendTooltip({
   active,
   payload,
-  valueFormatter,
 }: {
   active?: boolean;
   payload?: {
@@ -39,7 +46,6 @@ function TrendTooltip({
     color?: string;
     payload?: AvgPoint | ActualPoint;
   }[];
-  valueFormatter: (value: number) => string;
 }) {
   const avgEntries =
     payload?.filter((p) => p.payload && "label" in p.payload) ?? [];
@@ -61,7 +67,7 @@ function TrendTooltip({
               {`평균 (${point.label})`}
             </span>
             <span className="font-bold text-text-primary">
-              {valueFormatter(Number(p.value))}
+              {formatEokFull(Number(p.value))}
             </span>
           </div>
         );
@@ -131,9 +137,7 @@ export function SaleTrendChart({
               tickLine={false}
               width={36}
             />
-            <Tooltip
-              content={<TrendTooltip valueFormatter={valueFormatter} />}
-            />
+            <Tooltip content={<TrendTooltip />} />
             {visible.avg && (
               <Line
                 data={avgData}
