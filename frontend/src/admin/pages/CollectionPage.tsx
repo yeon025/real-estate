@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import clsx from 'clsx'
-import { AdminShell } from '../components/AdminShell'
-import { AdminIcon } from '../components/AdminIcon'
-import { AdminPanel, AdminPanelHead } from '../components/AdminPanel'
-import { ConfirmModal } from '../components/ConfirmModal'
+import { useEffect, useRef, useState } from "react";
+import clsx from "clsx";
+import { AdminShell } from "../components/AdminShell";
+import { AdminIcon } from "../components/AdminIcon";
+import { AdminPanel, AdminPanelHead } from "../components/AdminPanel";
+import { ConfirmModal } from "../components/ConfirmModal";
 import {
   collectApply,
   collectCall,
@@ -11,104 +11,132 @@ import {
   getSaleCoverage,
   type CollectApplyResponse,
   type CollectCallResponse,
-} from '../api/adminApi'
-import { searchComplexesByRegion } from '../../api/endpoints'
-import { JOB_KIND_META } from '../meta'
-import { REGION_SIDO, findDistrictLabel, findSidoByDistrictCode } from '../regionCodes'
-import type { JobKind } from '../types'
+} from "../api/adminApi";
+import { searchComplexesByRegion } from "../../api/endpoints";
+import { JOB_KIND_META } from "../meta";
+import {
+  REGION_SIDO,
+  findDistrictLabel,
+  findSidoByDistrictCode,
+} from "../regionCodes";
+import type { JobKind } from "../types";
 
 // 공시가격(official_price)은 더 이상 관리자 페이지에서 수집하지 않고 사용자 페이지에서 실시간으로
 // 조회한다(JobKind 자체는 과거 수집 이력 표시용으로 남겨두되, 새로 시작할 수 있는 종류에서는 뺀다).
-type LaunchableKind = Exclude<JobKind, 'official_price'>
-import type { ApiComplex } from '../../types'
+type LaunchableKind = Exclude<JobKind, "official_price">;
+import type { ApiComplex } from "../../types";
 
 interface BatchJobSpec {
-  key: string
-  label: string
-  params: Record<string, unknown>
+  key: string;
+  label: string;
+  params: Record<string, unknown>;
 }
 interface BatchItem extends BatchJobSpec {
-  state: 'pending' | 'running' | 'previewed' | 'applying' | 'success' | 'failed'
-  jobId?: number
-  previewCount?: number
-  added?: number
-  updated?: number
-  error?: string
-  warning?: string
+  state:
+    | "pending"
+    | "running"
+    | "previewed"
+    | "applying"
+    | "success"
+    | "failed";
+  jobId?: number;
+  previewCount?: number;
+  added?: number;
+  updated?: number;
+  error?: string;
+  warning?: string;
 }
 interface BatchState {
-  title: string
-  items: BatchItem[]
+  title: string;
+  items: BatchItem[];
 }
 
-const MAX_BATCH_JOBS = 300
+const MAX_BATCH_JOBS = 300;
 // 국토교통부 실거래가 공개 시작월(신규 지역의 기본 시작월) - 매매는 2006년 1월, 전월세는
 // 확정일자 신고 기반 공개가 시작된 2011년 1월 계약분부터.
-const SALE_DATA_START_YM = '200601'
-const RENT_DATA_START_YM = '201101'
+const SALE_DATA_START_YM = "200601";
+const RENT_DATA_START_YM = "201101";
 
 function parseYYYYMM(raw: string): { y: number; m: number } | null {
-  const match = /^(\d{4})(\d{2})$/.exec(raw.trim())
-  if (!match) return null
-  const m = Number(match[2])
-  if (m < 1 || m > 12) return null
-  return { y: Number(match[1]), m }
+  const match = /^(\d{4})(\d{2})$/.exec(raw.trim());
+  if (!match) return null;
+  const m = Number(match[2]);
+  if (m < 1 || m > 12) return null;
+  return { y: Number(match[1]), m };
 }
 
 function formatYYYYMM(raw: string) {
-  return raw.length === 6 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw
+  return raw.length === 6 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
 }
 
 // raw(YYYYMM)에서 deltaMonths만큼 이동한 YYYYMM. 음수면 과거로.
 function shiftMonth(raw: string, deltaMonths: number): string {
-  const parsed = parseYYYYMM(raw)
-  if (!parsed) return raw
-  const total = parsed.y * 12 + (parsed.m - 1) + deltaMonths
-  const y = Math.floor(total / 12)
-  const m = ((total % 12) + 12) % 12
-  return `${y}${String(m + 1).padStart(2, '0')}`
+  const parsed = parseYYYYMM(raw);
+  if (!parsed) return raw;
+  const total = parsed.y * 12 + (parsed.m - 1) + deltaMonths;
+  const y = Math.floor(total / 12);
+  const m = ((total % 12) + 12) % 12;
+  return `${y}${String(m + 1).padStart(2, "0")}`;
 }
 
 // from~to(둘 다 YYYYMM) 사이 모든 월을 순서대로 나열. 역순으로 입력해도 바로잡아서 처리.
 function monthsBetween(fromRaw: string, toRaw: string): string[] {
-  const from = parseYYYYMM(fromRaw)
-  const to = parseYYYYMM(toRaw)
-  if (!from || !to) return []
-  let a = from.y * 12 + (from.m - 1)
-  let b = to.y * 12 + (to.m - 1)
-  if (a > b) [a, b] = [b, a]
-  const months: string[] = []
+  const from = parseYYYYMM(fromRaw);
+  const to = parseYYYYMM(toRaw);
+  if (!from || !to) return [];
+  let a = from.y * 12 + (from.m - 1);
+  let b = to.y * 12 + (to.m - 1);
+  if (a > b) [a, b] = [b, a];
+  const months: string[] = [];
   for (let v = a; v <= b; v++) {
-    months.push(`${Math.floor(v / 12)}${String((v % 12) + 1).padStart(2, '0')}`)
+    months.push(
+      `${Math.floor(v / 12)}${String((v % 12) + 1).padStart(2, "0")}`,
+    );
   }
-  return months
+  return months;
 }
 
 // RegionPicker의 값("ALL:시도코드" 또는 구/군 코드)에서 실제로 순회할 구/군 목록을 뽑아낸다.
-function resolveDistricts(value: string): { districts: { code: string; name: string }[]; isAll: boolean; sidoName: string } {
-  const isAll = value.startsWith('ALL:')
+function resolveDistricts(value: string): {
+  districts: { code: string; name: string }[];
+  isAll: boolean;
+  sidoName: string;
+} {
+  const isAll = value.startsWith("ALL:");
   if (isAll) {
-    const sido = REGION_SIDO.find((s) => s.code === value.slice(4))
-    return { districts: sido?.districts ?? [], isAll: true, sidoName: sido?.name ?? '' }
+    const sido = REGION_SIDO.find((s) => s.code === value.slice(4));
+    return {
+      districts: sido?.districts ?? [],
+      isAll: true,
+      sidoName: sido?.name ?? "",
+    };
   }
-  const sido = findSidoByDistrictCode(value)
-  const district = sido?.districts.find((d) => d.code === value)
-  return { districts: [{ code: value, name: district?.name ?? value }], isAll: false, sidoName: '' }
+  const sido = findSidoByDistrictCode(value);
+  const district = sido?.districts.find((d) => d.code === value);
+  return {
+    districts: [{ code: value, name: district?.name ?? value }],
+    isAll: false,
+    sidoName: "",
+  };
 }
 
 // 선택된 지역(전체 구/군 포함)과 월 범위를 조합해 실제로 호출할 (지역, 월) 작업 목록을 만든다.
-function buildSaleRentJobs(lawdValue: string, fromRaw: string, toRaw: string): { jobs: BatchJobSpec[]; title: string } {
-  const months = monthsBetween(fromRaw, toRaw)
-  const { districts, isAll, sidoName } = resolveDistricts(lawdValue)
+function buildSaleRentJobs(
+  lawdValue: string,
+  fromRaw: string,
+  toRaw: string,
+): { jobs: BatchJobSpec[]; title: string } {
+  const months = monthsBetween(fromRaw, toRaw);
+  const { districts, isAll, sidoName } = resolveDistricts(lawdValue);
 
-  const multi = districts.length > 1 || months.length > 1
+  const multi = districts.length > 1 || months.length > 1;
   const jobs: BatchJobSpec[] = districts.flatMap((d) =>
     months.map((m) => ({
       key: `${d.code}-${m}`,
       label: multi ? `${d.name} ${formatYYYYMM(m)}` : d.name,
       params: { lawd_cd: d.code, deal_ymd: m },
     })),
-  )
+  );
 
   const title =
     isAll && months.length > 1
@@ -116,18 +144,25 @@ function buildSaleRentJobs(lawdValue: string, fromRaw: string, toRaw: string): {
       : isAll
         ? `${sidoName} 전체`
         : months.length > 1
-          ? `${districts[0]?.name ?? ''} ${months.length}개월`
-          : ''
+          ? `${districts[0]?.name ?? ""} ${months.length}개월`
+          : "";
 
-  return { jobs, title }
+  return { jobs, title };
 }
 
 // 단지목록은 월 범위가 없어 지역(전체 구/군 포함)만으로 작업 목록을 만든다.
-function buildComplexListJobs(sigunguValue: string): { jobs: BatchJobSpec[]; title: string } {
-  const { districts, isAll, sidoName } = resolveDistricts(sigunguValue)
-  const jobs: BatchJobSpec[] = districts.map((d) => ({ key: d.code, label: d.name, params: { sigungu_code: d.code } }))
-  const title = isAll ? `${sidoName} 전체` : ''
-  return { jobs, title }
+function buildComplexListJobs(sigunguValue: string): {
+  jobs: BatchJobSpec[];
+  title: string;
+} {
+  const { districts, isAll, sidoName } = resolveDistricts(sigunguValue);
+  const jobs: BatchJobSpec[] = districts.map((d) => ({
+    key: d.code,
+    label: d.name,
+    params: { sigungu_code: d.code },
+  }));
+  const title = isAll ? `${sidoName} 전체` : "";
+  return { jobs, title };
 }
 
 // 단지상세는 kapt_code 단위라 지역으로 직접 조회할 수 없다. 대신 이미 '단지목록'으로 수집되어
@@ -137,75 +172,146 @@ async function buildComplexInfoJobs(
   kaptValue: string,
   detail: boolean,
 ): Promise<{ jobs: BatchJobSpec[]; title: string }> {
-  if (kaptValue !== 'ALL') {
-    return { jobs: [{ key: kaptValue, label: kaptValue, params: { kapt_code: kaptValue, detail } }], title: '' }
+  if (kaptValue !== "ALL") {
+    return {
+      jobs: [
+        {
+          key: kaptValue,
+          label: kaptValue,
+          params: { kapt_code: kaptValue, detail },
+        },
+      ],
+      title: "",
+    };
   }
 
-  const isAll = regionValue.startsWith('ALL:')
+  const isAll = regionValue.startsWith("ALL:");
   const res = isAll
-    ? await searchComplexesByRegion({ sigunguPrefix: regionValue.slice(4), limit: 1000 })
-    : await searchComplexesByRegion({ sigunguCode: regionValue, limit: 1000 })
+    ? await searchComplexesByRegion({
+        sigunguPrefix: regionValue.slice(4),
+        limit: 1000,
+      })
+    : await searchComplexesByRegion({ sigunguCode: regionValue, limit: 1000 });
 
-  const jobs: BatchJobSpec[] = res.items.map((c) => ({ key: c.id, label: c.name, params: { kapt_code: c.id, detail } }))
+  const jobs: BatchJobSpec[] = res.items.map((c) => ({
+    key: c.id,
+    label: c.name,
+    params: { kapt_code: c.id, detail },
+  }));
   const title = isAll
-    ? `${REGION_SIDO.find((s) => s.code === regionValue.slice(4))?.name ?? ''} 전체 단지`
-    : `${findDistrictLabel(regionValue) ?? ''} 전체 단지`
-  return { jobs, title }
+    ? `${REGION_SIDO.find((s) => s.code === regionValue.slice(4))?.name ?? ""} 전체 단지`
+    : `${findDistrictLabel(regionValue) ?? ""} 전체 단지`;
+  return { jobs, title };
 }
 
-type FieldType = 'text' | 'number' | 'checkbox' | 'region' | 'complex'
+type FieldType = "text" | "number" | "checkbox" | "region" | "complex";
 interface Field {
-  key: string
-  label: string
-  type: FieldType
-  defaultValue: string | number | boolean
-  optional?: boolean
+  key: string;
+  label: string;
+  type: FieldType;
+  defaultValue: string | number | boolean;
+  optional?: boolean;
 }
 
-const now = new Date()
-const currentYYYYMM = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
+const now = new Date();
+const currentYYYYMM = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
 
 const FIELDS: Record<LaunchableKind, Field[]> = {
   sale: [
-    { key: 'lawd_cd', label: '지역', type: 'region', defaultValue: '11680' },
-    { key: 'deal_ymd_from', label: '계약년월 시작 (YYYYMM)', type: 'text', defaultValue: currentYYYYMM },
-    { key: 'deal_ymd_to', label: '계약년월 종료 (YYYYMM)', type: 'text', defaultValue: currentYYYYMM },
+    { key: "lawd_cd", label: "지역", type: "region", defaultValue: "11680" },
+    {
+      key: "deal_ymd_from",
+      label: "계약년월 시작 (YYYYMM)",
+      type: "text",
+      defaultValue: currentYYYYMM,
+    },
+    {
+      key: "deal_ymd_to",
+      label: "계약년월 종료 (YYYYMM)",
+      type: "text",
+      defaultValue: currentYYYYMM,
+    },
   ],
   rent: [
-    { key: 'lawd_cd', label: '지역', type: 'region', defaultValue: '11680' },
-    { key: 'deal_ymd_from', label: '계약년월 시작 (YYYYMM)', type: 'text', defaultValue: currentYYYYMM },
-    { key: 'deal_ymd_to', label: '계약년월 종료 (YYYYMM)', type: 'text', defaultValue: currentYYYYMM },
+    { key: "lawd_cd", label: "지역", type: "region", defaultValue: "11680" },
+    {
+      key: "deal_ymd_from",
+      label: "계약년월 시작 (YYYYMM)",
+      type: "text",
+      defaultValue: currentYYYYMM,
+    },
+    {
+      key: "deal_ymd_to",
+      label: "계약년월 종료 (YYYYMM)",
+      type: "text",
+      defaultValue: currentYYYYMM,
+    },
   ],
-  complex_list: [{ key: 'sigungu_code', label: '지역', type: 'region', defaultValue: '11680' }],
+  complex_list: [
+    {
+      key: "sigungu_code",
+      label: "지역",
+      type: "region",
+      defaultValue: "11680",
+    },
+  ],
   complex_info: [
-    { key: 'region_scope', label: '지역', type: 'region', defaultValue: '11680' },
-    { key: 'kapt_code', label: '단지', type: 'complex', defaultValue: 'ALL' },
-    { key: 'detail', label: '상세 정보 조회', type: 'checkbox', defaultValue: false },
+    {
+      key: "region_scope",
+      label: "지역",
+      type: "region",
+      defaultValue: "11680",
+    },
+    { key: "kapt_code", label: "단지", type: "complex", defaultValue: "ALL" },
+    {
+      key: "detail",
+      label: "상세 정보 조회",
+      type: "checkbox",
+      defaultValue: false,
+    },
   ],
-}
+};
 
-const ALL_KINDS: LaunchableKind[] = ['sale', 'rent', 'complex_list', 'complex_info']
+const ALL_KINDS: LaunchableKind[] = [
+  "complex_list",
+  "complex_info",
+  "sale",
+  "rent",
+];
 
-const SELECT_CLASS = 'h-8 w-full rounded border border-border-4 bg-surface-3 px-1.5 text-[11px] text-[#a0aabc] outline-none'
+const SELECT_CLASS =
+  "h-8 w-full rounded border border-border-4 bg-surface-3 px-1.5 text-[11px] text-[#a0aabc] outline-none";
 
-function RegionPicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
-  const isAll = value.startsWith('ALL:')
+function RegionPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const isAll = value.startsWith("ALL:");
 
   const [sidoCode, setSidoCode] = useState(
-    () => (isAll ? value.slice(4) : findSidoByDistrictCode(value)?.code) ?? REGION_SIDO[0].code,
-  )
+    () =>
+      (isAll ? value.slice(4) : findSidoByDistrictCode(value)?.code) ??
+      REGION_SIDO[0].code,
+  );
 
   useEffect(() => {
     if (isAll) {
-      setSidoCode(value.slice(4))
-      return
+      setSidoCode(value.slice(4));
+      return;
     }
-    const matched = findSidoByDistrictCode(value)
-    if (matched) setSidoCode(matched.code)
-  }, [value, isAll])
+    const matched = findSidoByDistrictCode(value);
+    if (matched) setSidoCode(matched.code);
+  }, [value, isAll]);
 
-  const sido = REGION_SIDO.find((s) => s.code === sidoCode) ?? REGION_SIDO[0]
-  const districtCode = isAll ? 'ALL' : sido.districts.some((d) => d.code === value) ? value : sido.districts[0].code
+  const sido = REGION_SIDO.find((s) => s.code === sidoCode) ?? REGION_SIDO[0];
+  const districtCode = isAll
+    ? "ALL"
+    : sido.districts.some((d) => d.code === value)
+      ? value
+      : sido.districts[0].code;
 
   return (
     <div>
@@ -213,9 +319,11 @@ function RegionPicker({ value, onChange }: { value: string; onChange: (code: str
         <select
           value={sidoCode}
           onChange={(e) => {
-            const nextSido = REGION_SIDO.find((s) => s.code === e.target.value) ?? REGION_SIDO[0]
-            setSidoCode(nextSido.code)
-            onChange(nextSido.districts[0].code)
+            const nextSido =
+              REGION_SIDO.find((s) => s.code === e.target.value) ??
+              REGION_SIDO[0];
+            setSidoCode(nextSido.code);
+            onChange(nextSido.districts[0].code);
           }}
           className={SELECT_CLASS}
         >
@@ -227,7 +335,11 @@ function RegionPicker({ value, onChange }: { value: string; onChange: (code: str
         </select>
         <select
           value={districtCode}
-          onChange={(e) => onChange(e.target.value === 'ALL' ? `ALL:${sido.code}` : e.target.value)}
+          onChange={(e) =>
+            onChange(
+              e.target.value === "ALL" ? `ALL:${sido.code}` : e.target.value,
+            )
+          }
           className={SELECT_CLASS}
         >
           <option value="ALL">전체</option>
@@ -239,43 +351,63 @@ function RegionPicker({ value, onChange }: { value: string; onChange: (code: str
         </select>
       </div>
       <p className="mt-1 text-[9px] text-[#596476]">
-        {isAll ? `LAWD_CD: ${sido.name} 전체 ${sido.districts.length}개 구/군을 순서대로 수집` : `LAWD_CD: ${districtCode}`}
+        {isAll
+          ? `LAWD_CD: ${sido.name} 전체 ${sido.districts.length}개 구/군을 순서대로 수집`
+          : `LAWD_CD: ${districtCode}`}
       </p>
     </div>
-  )
+  );
 }
 
 // 선택된 지역 범위(regionValue)에서 이미 '단지목록'으로 수집되어 DB에 있는 단지들만 골라 보여준다.
-function ComplexPicker({ regionValue, value, onChange }: { regionValue: string; value: string; onChange: (v: string) => void }) {
-  const [complexes, setComplexes] = useState<ApiComplex[]>([])
-  const [loading, setLoading] = useState(false)
+function ComplexPicker({
+  regionValue,
+  value,
+  onChange,
+}: {
+  regionValue: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [complexes, setComplexes] = useState<ApiComplex[]>([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    const isAll = regionValue.startsWith('ALL:')
+    let cancelled = false;
+    setLoading(true);
+    const isAll = regionValue.startsWith("ALL:");
     const req = isAll
-      ? searchComplexesByRegion({ sigunguPrefix: regionValue.slice(4), limit: 1000 })
-      : searchComplexesByRegion({ sigunguCode: regionValue, limit: 1000 })
+      ? searchComplexesByRegion({
+          sigunguPrefix: regionValue.slice(4),
+          limit: 1000,
+        })
+      : searchComplexesByRegion({ sigunguCode: regionValue, limit: 1000 });
     req
       .then((res) => {
-        if (!cancelled) setComplexes(res.items)
+        if (!cancelled) setComplexes(res.items);
       })
       .catch(() => {
-        if (!cancelled) setComplexes([])
+        if (!cancelled) setComplexes([]);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+        if (!cancelled) setLoading(false);
+      });
     return () => {
-      cancelled = true
-    }
-  }, [regionValue])
+      cancelled = true;
+    };
+  }, [regionValue]);
 
   return (
     <div>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS} disabled={loading}>
-        <option value="ALL">전체 ({loading ? '...' : complexes.length}개 단지)</option>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={SELECT_CLASS}
+        disabled={loading}
+      >
+        <option value="ALL">
+          전체 ({loading ? "..." : complexes.length}개 단지)
+        </option>
         {complexes.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
@@ -283,248 +415,327 @@ function ComplexPicker({ regionValue, value, onChange }: { regionValue: string; 
         ))}
       </select>
       {!loading && complexes.length === 0 && (
-        <p className="mt-1 text-[9px] text-accent-red">이 지역에 수집된 단지가 없습니다. 먼저 단지목록을 수집하세요.</p>
+        <p className="mt-1 text-[9px] text-accent-red">
+          이 지역에 수집된 단지가 없습니다. 먼저 단지목록을 수집하세요.
+        </p>
       )}
     </div>
-  )
+  );
 }
 
-function defaultValues(kind: LaunchableKind): Record<string, string | number | boolean> {
-  return Object.fromEntries(FIELDS[kind].map((f) => [f.key, f.defaultValue]))
+function defaultValues(
+  kind: LaunchableKind,
+): Record<string, string | number | boolean> {
+  return Object.fromEntries(FIELDS[kind].map((f) => [f.key, f.defaultValue]));
 }
 
 export function CollectionPage() {
-  const [tab, setTab] = useState<LaunchableKind>('sale')
-  const [values, setValues] = useState<Record<string, string | number | boolean>>(defaultValues('sale'))
-  const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<CollectCallResponse | null>(null)
-  const [applying, setApplying] = useState(false)
-  const [applied, setApplied] = useState<CollectApplyResponse | null>(null)
-  const [jsonOpen, setJsonOpen] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [batchState, setBatchState] = useState<BatchState | null>(null)
-  const [batchError, setBatchError] = useState<string | null>(null)
-  const [batchApplying, setBatchApplying] = useState(false)
-  const [batchConfirm, setBatchConfirm] = useState(false)
-  const batchStopRef = useRef(false)
+  const [tab, setTab] = useState<LaunchableKind>("complex_list");
+  const [values, setValues] = useState<
+    Record<string, string | number | boolean>
+  >(defaultValues("complex_list"));
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<CollectCallResponse | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState<CollectApplyResponse | null>(null);
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [batchState, setBatchState] = useState<BatchState | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const [batchApplying, setBatchApplying] = useState(false);
+  const [batchConfirm, setBatchConfirm] = useState(false);
+  const batchStopRef = useRef(false);
 
   const switchTab = (kind: LaunchableKind) => {
-    setTab(kind)
-    setValues(defaultValues(kind))
-    setResult(null)
-    setApplied(null)
-    setBatchState(null)
-    setBatchError(null)
-  }
+    setTab(kind);
+    setValues(defaultValues(kind));
+    setResult(null);
+    setApplied(null);
+    setBatchState(null);
+    setBatchError(null);
+  };
 
-  const setField = (key: string, value: string | number | boolean) => setValues((prev) => ({ ...prev, [key]: value }))
+  const setField = (key: string, value: string | number | boolean) =>
+    setValues((prev) => ({ ...prev, [key]: value }));
 
   // 매매/전월세 탭에서 지역이 정해지면 시작월을 자동으로 채운다: 그 지역을 처음 수집하면 실거래가
   // 공개 시작월부터, 이미 수집된 적이 있으면 최신 수집월에서 몇 개월 당겨온 월부터
   // (사후 정정/취소·지연 신고가 들어올 수 있어 겹쳐서 다시 받는다 - 전월세는 확정일자 신고라
   // 매매보다 더 늦게 들어오는 경우가 많아 3개월, 매매는 2개월).
   useEffect(() => {
-    if (tab !== 'sale' && tab !== 'rent') return
-    const lawdCd = String(values.lawd_cd ?? '')
-    if (!lawdCd || lawdCd.startsWith('ALL:')) return
-    let cancelled = false
-    const fetchCoverage = tab === 'sale' ? getSaleCoverage : getRentCoverage
-    const startYm = tab === 'sale' ? SALE_DATA_START_YM : RENT_DATA_START_YM
-    const overlapMonths = tab === 'sale' ? -2 : -3
+    if (tab !== "sale" && tab !== "rent") return;
+    const lawdCd = String(values.lawd_cd ?? "");
+    if (!lawdCd || lawdCd.startsWith("ALL:")) return;
+    let cancelled = false;
+    const fetchCoverage = tab === "sale" ? getSaleCoverage : getRentCoverage;
+    const startYm = tab === "sale" ? SALE_DATA_START_YM : RENT_DATA_START_YM;
+    const overlapMonths = tab === "sale" ? -2 : -3;
     fetchCoverage(lawdCd).then((res) => {
-      if (cancelled) return
-      setField('deal_ymd_from', res.latestYm ? shiftMonth(res.latestYm, overlapMonths) : startYm)
-    })
+      if (cancelled) return;
+      setField(
+        "deal_ymd_from",
+        res.latestYm ? shiftMonth(res.latestYm, overlapMonths) : startYm,
+      );
+    });
     return () => {
-      cancelled = true
-    }
-  }, [tab, values.lawd_cd])
+      cancelled = true;
+    };
+  }, [tab, values.lawd_cd]);
 
   const buildParams = () => {
-    const params: Record<string, unknown> = {}
+    const params: Record<string, unknown> = {};
     for (const field of FIELDS[tab]) {
-      const v = values[field.key]
-      if (field.optional && (v === '' || v == null)) continue
-      params[field.key] = field.type === 'number' ? Number(v) : v
+      const v = values[field.key];
+      if (field.optional && (v === "" || v == null)) continue;
+      params[field.key] = field.type === "number" ? Number(v) : v;
     }
-    return params
-  }
+    return params;
+  };
 
   // 1단계: 각 작업을 호출+검증만 하고 jobId/previewCount를 저장한다. DB에는 아직 반영하지 않는다.
-  const runBatchPreview = async (kind: LaunchableKind, jobs: BatchJobSpec[], title: string) => {
-    batchStopRef.current = false
-    setBatchState({ title, items: jobs.map((j) => ({ ...j, state: 'pending' })) })
-    setLoading(true)
+  const runBatchPreview = async (
+    kind: LaunchableKind,
+    jobs: BatchJobSpec[],
+    title: string,
+  ) => {
+    batchStopRef.current = false;
+    setBatchState({
+      title,
+      items: jobs.map((j) => ({ ...j, state: "pending" })),
+    });
+    setLoading(true);
     try {
       for (let i = 0; i < jobs.length; i++) {
-        if (batchStopRef.current) break
-        const job = jobs[i]
-        setBatchState((prev) => prev && { ...prev, items: prev.items.map((it, idx) => (idx === i ? { ...it, state: 'running' } : it)) })
+        if (batchStopRef.current) break;
+        const job = jobs[i];
+        setBatchState(
+          (prev) =>
+            prev && {
+              ...prev,
+              items: prev.items.map((it, idx) =>
+                idx === i ? { ...it, state: "running" } : it,
+              ),
+            },
+        );
         try {
-          const callRes = await collectCall(kind, job.params)
-          if (callRes.state === 'previewed' && callRes.previewCount > 0) {
+          const callRes = await collectCall(kind, job.params);
+          if (callRes.state === "previewed" && callRes.previewCount > 0) {
             setBatchState(
               (prev) =>
                 prev && {
                   ...prev,
                   items: prev.items.map((it, idx) =>
                     idx === i
-                      ? { ...it, state: 'previewed', jobId: callRes.jobId, previewCount: callRes.previewCount, warning: callRes.errorTitle ?? undefined }
+                      ? {
+                          ...it,
+                          state: "previewed",
+                          jobId: callRes.jobId,
+                          previewCount: callRes.previewCount,
+                          warning: callRes.errorTitle ?? undefined,
+                        }
                       : it,
                   ),
                 },
-            )
+            );
           } else {
             setBatchState(
               (prev) =>
                 prev && {
                   ...prev,
                   items: prev.items.map((it, idx) =>
-                    idx === i ? { ...it, state: 'failed', error: callRes.errorTitle ?? '반영 대상 없음' } : it,
+                    idx === i
+                      ? {
+                          ...it,
+                          state: "failed",
+                          error: callRes.errorTitle ?? "반영 대상 없음",
+                        }
+                      : it,
                   ),
                 },
-            )
+            );
           }
         } catch {
           setBatchState(
-            (prev) => prev && { ...prev, items: prev.items.map((it, idx) => (idx === i ? { ...it, state: 'failed', error: '요청 실패' } : it)) },
-          )
+            (prev) =>
+              prev && {
+                ...prev,
+                items: prev.items.map((it, idx) =>
+                  idx === i
+                    ? { ...it, state: "failed", error: "요청 실패" }
+                    : it,
+                ),
+              },
+          );
         }
       }
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   // 2단계: 미리보기를 통과한(previewed) 작업들만 실제로 DB에 반영한다.
   const runBatchApply = async () => {
-    if (!batchState) return
-    batchStopRef.current = false
-    setBatchApplying(true)
+    if (!batchState) return;
+    batchStopRef.current = false;
+    setBatchApplying(true);
     try {
       for (let i = 0; i < batchState.items.length; i++) {
-        if (batchStopRef.current) break
-        const it = batchState.items[i]
-        if (it.state !== 'previewed' || it.jobId == null) continue
-        setBatchState((prev) => prev && { ...prev, items: prev.items.map((x, idx) => (idx === i ? { ...x, state: 'applying' } : x)) })
+        if (batchStopRef.current) break;
+        const it = batchState.items[i];
+        if (it.state !== "previewed" || it.jobId == null) continue;
+        setBatchState(
+          (prev) =>
+            prev && {
+              ...prev,
+              items: prev.items.map((x, idx) =>
+                idx === i ? { ...x, state: "applying" } : x,
+              ),
+            },
+        );
         try {
-          const applyRes = await collectApply(it.jobId)
+          const applyRes = await collectApply(it.jobId);
           setBatchState(
             (prev) =>
               prev && {
                 ...prev,
                 items: prev.items.map((x, idx) =>
-                  idx === i ? { ...x, state: 'success', added: applyRes.addedCount, updated: applyRes.updatedCount } : x,
+                  idx === i
+                    ? {
+                        ...x,
+                        state: "success",
+                        added: applyRes.addedCount,
+                        updated: applyRes.updatedCount,
+                      }
+                    : x,
                 ),
               },
-          )
+          );
         } catch {
           setBatchState(
-            (prev) => prev && { ...prev, items: prev.items.map((x, idx) => (idx === i ? { ...x, state: 'failed', error: '반영 실패' } : x)) },
-          )
+            (prev) =>
+              prev && {
+                ...prev,
+                items: prev.items.map((x, idx) =>
+                  idx === i ? { ...x, state: "failed", error: "반영 실패" } : x,
+                ),
+              },
+          );
         }
       }
     } finally {
-      setBatchApplying(false)
+      setBatchApplying(false);
     }
-  }
+  };
 
   const callApi = async () => {
-    setBatchError(null)
+    setBatchError(null);
 
     const regionJobs =
-      tab === 'sale' || tab === 'rent'
-        ? buildSaleRentJobs(String(values.lawd_cd ?? ''), String(values.deal_ymd_from ?? ''), String(values.deal_ymd_to ?? ''))
-        : tab === 'complex_list'
-          ? buildComplexListJobs(String(values.sigungu_code ?? ''))
-          : null
+      tab === "sale" || tab === "rent"
+        ? buildSaleRentJobs(
+            String(values.lawd_cd ?? ""),
+            String(values.deal_ymd_from ?? ""),
+            String(values.deal_ymd_to ?? ""),
+          )
+        : tab === "complex_list"
+          ? buildComplexListJobs(String(values.sigungu_code ?? ""))
+          : null;
 
     if (regionJobs) {
-      const { jobs, title } = regionJobs
-      if (jobs.length === 0 || jobs.length > MAX_BATCH_JOBS) return
+      const { jobs, title } = regionJobs;
+      if (jobs.length === 0 || jobs.length > MAX_BATCH_JOBS) return;
       if (jobs.length > 1) {
-        setResult(null)
-        setApplied(null)
-        await runBatchPreview(tab, jobs, title)
-        return
+        setResult(null);
+        setApplied(null);
+        await runBatchPreview(tab, jobs, title);
+        return;
       }
-      setBatchState(null)
-      setLoading(true)
-      setResult(null)
-      setApplied(null)
+      setBatchState(null);
+      setLoading(true);
+      setResult(null);
+      setApplied(null);
       try {
-        const res = await collectCall(tab, jobs[0].params)
-        setResult(res)
+        const res = await collectCall(tab, jobs[0].params);
+        setResult(res);
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
-      return
+      return;
     }
 
-    if (tab === 'complex_info') {
-      setBatchState(null)
-      setResult(null)
-      setApplied(null)
-      setLoading(true)
+    if (tab === "complex_info") {
+      setBatchState(null);
+      setResult(null);
+      setApplied(null);
+      setLoading(true);
       try {
         const { jobs, title } = await buildComplexInfoJobs(
-          String(values.region_scope ?? ''),
-          String(values.kapt_code ?? 'ALL'),
+          String(values.region_scope ?? ""),
+          String(values.kapt_code ?? "ALL"),
           Boolean(values.detail),
-        )
+        );
         if (jobs.length === 0) {
-          setBatchError('선택한 지역에 수집된 단지가 없습니다. 먼저 단지목록을 수집하세요.')
-          return
+          setBatchError(
+            "선택한 지역에 수집된 단지가 없습니다. 먼저 단지목록을 수집하세요.",
+          );
+          return;
         }
         if (jobs.length > MAX_BATCH_JOBS) {
-          setBatchError(`선택한 조합이 ${jobs.length}건으로 너무 많습니다 (최대 ${MAX_BATCH_JOBS}건). 지역을 좁혀주세요.`)
-          return
+          setBatchError(
+            `선택한 조합이 ${jobs.length}건으로 너무 많습니다 (최대 ${MAX_BATCH_JOBS}건). 지역을 좁혀주세요.`,
+          );
+          return;
         }
         if (jobs.length > 1) {
-          await runBatchPreview(tab, jobs, title)
-          return
+          await runBatchPreview(tab, jobs, title);
+          return;
         }
-        const res = await collectCall(tab, jobs[0].params)
-        setResult(res)
+        const res = await collectCall(tab, jobs[0].params);
+        setResult(res);
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
-      return
+      return;
     }
 
-    setBatchState(null)
-    setLoading(true)
-    setResult(null)
-    setApplied(null)
+    setBatchState(null);
+    setLoading(true);
+    setResult(null);
+    setApplied(null);
     try {
-      const res = await collectCall(tab, buildParams())
-      setResult(res)
+      const res = await collectCall(tab, buildParams());
+      setResult(res);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   const applyDb = async () => {
-    if (!result) return
-    setConfirm(false)
-    setApplying(true)
+    if (!result) return;
+    setConfirm(false);
+    setApplying(true);
     try {
-      const res = await collectApply(result.jobId)
-      setApplied(res)
+      const res = await collectApply(result.jobId);
+      setApplied(res);
     } finally {
-      setApplying(false)
+      setApplying(false);
     }
-  }
+  };
 
   const regionJobsPreview =
-    tab === 'sale' || tab === 'rent'
-      ? buildSaleRentJobs(String(values.lawd_cd ?? ''), String(values.deal_ymd_from ?? ''), String(values.deal_ymd_to ?? ''))
-      : tab === 'complex_list'
-        ? buildComplexListJobs(String(values.sigungu_code ?? ''))
-        : null
-  const isComplexInfoAll = tab === 'complex_info' && values.kapt_code === 'ALL'
-  const isBatchMode = (regionJobsPreview?.jobs.length ?? 0) > 1 || isComplexInfoAll
-  const overCap = (regionJobsPreview?.jobs.length ?? 0) > MAX_BATCH_JOBS
+    tab === "sale" || tab === "rent"
+      ? buildSaleRentJobs(
+          String(values.lawd_cd ?? ""),
+          String(values.deal_ymd_from ?? ""),
+          String(values.deal_ymd_to ?? ""),
+        )
+      : tab === "complex_list"
+        ? buildComplexListJobs(String(values.sigungu_code ?? ""))
+        : null;
+  const isComplexInfoAll = tab === "complex_info" && values.kapt_code === "ALL";
+  const isBatchMode =
+    (regionJobsPreview?.jobs.length ?? 0) > 1 || isComplexInfoAll;
+  const overCap = (regionJobsPreview?.jobs.length ?? 0) > MAX_BATCH_JOBS;
 
   return (
     <AdminShell title="데이터 수집" description="외부 공공데이터 API를 실제로 호출하고 검증 후 데이터베이스에 반영합니다.">
@@ -535,29 +746,45 @@ export function CollectionPage() {
             type="button"
             onClick={() => switchTab(kind)}
             className={clsx(
-              'flex items-center gap-2.5 rounded-lg border px-3.5 py-3 text-left',
-              tab === kind ? 'border-[#3e6088] bg-[#182333] text-[#e3e9f2] shadow-[inset_0_-2px_0_#60a5fa]' : 'border-border-1 bg-surface-4 text-[#788497]',
+              "flex items-center gap-2.5 rounded-lg border px-3.5 py-3 text-left",
+              tab === kind
+                ? "border-[#3e6088] bg-[#182333] text-[#e3e9f2] shadow-[inset_0_-2px_0_#60a5fa]"
+                : "border-border-1 bg-surface-4 text-[#788497]",
             )}
           >
-            <i className="size-[10px] rounded-full" style={{ background: JOB_KIND_META[kind].color }} />
-            <span className="flex-1 text-[12px] font-semibold">{JOB_KIND_META[kind].label}</span>
+            <i
+              className="size-[10px] rounded-full"
+              style={{ background: JOB_KIND_META[kind].color }}
+            />
+            <span className="flex-1 text-[12px] font-semibold">
+              {JOB_KIND_META[kind].label}
+            </span>
           </button>
         ))}
       </div>
 
       <div className="grid grid-cols-[minmax(400px,0.9fr)_minmax(470px,1.1fr)] gap-2.5">
-        <AdminPanel>
-          <AdminPanelHead eyebrow="COLLECTION CONFIGURATION" title={`${JOB_KIND_META[tab].label} 수집 설정`} />
-          <div className="p-[18px]">
-            <span className="mb-2 block text-[10px] font-semibold tracking-wide text-[#687487]">요청 파라미터</span>
+        <AdminPanel className="flex min-h-[462px] flex-col">
+          <AdminPanelHead
+            eyebrow="COLLECTION CONFIGURATION"
+            title={`${JOB_KIND_META[tab].label} 수집 설정`}
+          />
+          <div className="flex flex-1 flex-col p-[18px]">
+            <span className="mb-2 block text-[10px] font-semibold tracking-wide text-[#687487]">
+              요청 파라미터
+            </span>
             <div className="grid grid-cols-2 gap-[14px]">
               {FIELDS[tab].map((field) => (
                 <label
                   key={field.key}
-                  className={clsx('text-[10px] text-[#687487]', (field.type === 'region' || field.type === 'complex') && 'col-span-2')}
+                  className={clsx(
+                    "text-[10px] text-[#687487]",
+                    (field.type === "region" || field.type === "complex") &&
+                      "col-span-2",
+                  )}
                 >
                   {field.label}
-                  {field.type === 'checkbox' ? (
+                  {field.type === "checkbox" ? (
                     <div className="mt-1.5">
                       <input
                         type="checkbox"
@@ -566,29 +793,40 @@ export function CollectionPage() {
                         className="size-3.5"
                       />
                     </div>
-                  ) : field.type === 'region' ? (
+                  ) : field.type === "region" ? (
                     <div className="mt-1.5">
                       <RegionPicker
-                        value={String(values[field.key] ?? '')}
+                        value={String(values[field.key] ?? "")}
                         onChange={(code) => {
-                          setField(field.key, code)
-                          if (tab === 'complex_info' && field.key === 'region_scope') setField('kapt_code', 'ALL')
+                          setField(field.key, code);
+                          if (
+                            tab === "complex_info" &&
+                            field.key === "region_scope"
+                          )
+                            setField("kapt_code", "ALL");
                         }}
                       />
                     </div>
-                  ) : field.type === 'complex' ? (
+                  ) : field.type === "complex" ? (
                     <div className="mt-1.5">
                       <ComplexPicker
-                        regionValue={String(values.region_scope ?? '')}
-                        value={String(values[field.key] ?? 'ALL')}
+                        regionValue={String(values.region_scope ?? "")}
+                        value={String(values[field.key] ?? "ALL")}
                         onChange={(v) => setField(field.key, v)}
                       />
                     </div>
                   ) : (
                     <input
                       type={field.type}
-                      value={String(values[field.key] ?? '')}
-                      onChange={(e) => setField(field.key, field.type === 'number' ? Number(e.target.value) : e.target.value)}
+                      value={String(values[field.key] ?? "")}
+                      onChange={(e) =>
+                        setField(
+                          field.key,
+                          field.type === "number"
+                            ? Number(e.target.value)
+                            : e.target.value,
+                        )
+                      }
                       className="mt-1.5 h-8 w-full rounded border border-border-4 bg-surface-3 px-2 text-[11px] text-[#a0aabc] outline-none"
                     />
                   )}
@@ -611,27 +849,38 @@ export function CollectionPage() {
               type="button"
               disabled={loading || overCap}
               onClick={callApi}
-              className="mt-3.5 flex h-[41px] w-full items-center justify-center gap-1.5 rounded-md bg-[#2867ad] text-[12px] text-white hover:bg-[#3378c4] disabled:opacity-55"
+              className="mt-auto flex h-[41px] w-full items-center justify-center gap-1.5 rounded-md bg-[#2867ad] text-[12px] text-white hover:bg-[#3378c4] disabled:opacity-55"
             >
               {loading ? (
                 <span className="size-3.5 animate-spin rounded-full border-[1.5px] border-white/30 border-t-white" />
               ) : (
                 <AdminIcon name="download" size={18} />
               )}
-              {loading ? (batchState ? '일괄 미리보기 진행 중...' : 'API 응답 대기 중...') : isBatchMode ? '전체 미리보기 시작' : 'API 호출 및 데이터 검증'}
+              {loading
+                ? batchState
+                  ? "일괄 미리보기 진행 중..."
+                  : "API 응답 대기 중..."
+                : "미리보기 시작"}
             </button>
           </div>
         </AdminPanel>
 
         {batchError ? (
           <AdminPanel className="min-h-[462px] overflow-hidden">
-            <AdminPanelHead eyebrow="RESPONSE PREVIEW" title="수집 결과 미리보기" />
+            <AdminPanelHead
+              eyebrow="RESPONSE PREVIEW"
+              title="수집 결과 미리보기"
+            />
             <div className="p-[18px]">
               <div className="flex items-center gap-2.5 rounded-md border border-[#66303a] bg-[#321b22] p-2.5 text-accent-red">
                 <AdminIcon name="alert" />
                 <p>
-                  <strong className="block text-[12px]">수집할 수 없습니다</strong>
-                  <span className="mt-1 block text-[10px] text-[#aa6670]">{batchError}</span>
+                  <strong className="block text-[12px]">
+                    수집할 수 없습니다
+                  </strong>
+                  <span className="mt-1 block text-[10px] text-[#aa6670]">
+                    {batchError}
+                  </span>
                 </p>
               </div>
             </div>
@@ -658,21 +907,30 @@ export function CollectionPage() {
       </div>
 
       {confirm && result && (
-        <ConfirmModal close={() => setConfirm(false)} apply={applyDb} previewCount={result.previewCount} applying={applying} />
+        <ConfirmModal
+          close={() => setConfirm(false)}
+          apply={applyDb}
+          previewCount={result.previewCount}
+          applying={applying}
+        />
       )}
       {batchConfirm && batchState && (
         <ConfirmModal
           close={() => setBatchConfirm(false)}
           apply={() => {
-            setBatchConfirm(false)
-            void runBatchApply()
+            setBatchConfirm(false);
+            void runBatchApply();
           }}
-          previewCount={batchState.items.reduce((sum, it) => sum + (it.state === 'previewed' ? (it.previewCount ?? 0) : 0), 0)}
+          previewCount={batchState.items.reduce(
+            (sum, it) =>
+              sum + (it.state === "previewed" ? (it.previewCount ?? 0) : 0),
+            0,
+          )}
           applying={batchApplying}
         />
       )}
     </AdminShell>
-  )
+  );
 }
 
 function BatchResult({
@@ -682,17 +940,28 @@ function BatchResult({
   onStop,
   onApply,
 }: {
-  batchState: BatchState
-  loading: boolean
-  applying: boolean
-  onStop: () => void
-  onApply: () => void
+  batchState: BatchState;
+  loading: boolean;
+  applying: boolean;
+  onStop: () => void;
+  onApply: () => void;
 }) {
-  const done = batchState.items.filter((it) => it.state !== 'pending' && it.state !== 'running').length
-  const previewedCount = batchState.items.filter((it) => it.state === 'previewed').length
-  const successCount = batchState.items.filter((it) => it.state === 'success').length
-  const failedCount = batchState.items.filter((it) => it.state === 'failed').length
-  const totalApplied = batchState.items.reduce((sum, it) => sum + (it.added ?? 0) + (it.updated ?? 0), 0)
+  const done = batchState.items.filter(
+    (it) => it.state !== "pending" && it.state !== "running",
+  ).length;
+  const previewedCount = batchState.items.filter(
+    (it) => it.state === "previewed",
+  ).length;
+  const successCount = batchState.items.filter(
+    (it) => it.state === "success",
+  ).length;
+  const failedCount = batchState.items.filter(
+    (it) => it.state === "failed",
+  ).length;
+  const totalApplied = batchState.items.reduce(
+    (sum, it) => sum + (it.added ?? 0) + (it.updated ?? 0),
+    0,
+  );
 
   return (
     <AdminPanel className="min-h-[462px] overflow-hidden">
@@ -701,7 +970,11 @@ function BatchResult({
         title={`${batchState.title} 미리보기 (${done}/${batchState.items.length})`}
         right={
           loading || applying ? (
-            <button type="button" onClick={onStop} className="text-[10px] text-accent-red">
+            <button
+              type="button"
+              onClick={onStop}
+              className="text-[10px] text-accent-red"
+            >
               중단
             </button>
           ) : undefined
@@ -716,35 +989,66 @@ function BatchResult({
             <span className="text-[9px] text-[#667286]">진행</span>
           </div>
           <div className="rounded border border-border-1 p-2">
-            <strong className="block text-[16px] text-accent-blue">{previewedCount}</strong>
+            <strong className="block text-[16px] text-accent-blue">
+              {previewedCount}
+            </strong>
             <span className="text-[9px] text-[#667286]">저장 대기</span>
           </div>
           <div className="rounded border border-border-1 p-2">
-            <strong className="block text-[16px] text-accent-red">{failedCount}</strong>
+            <strong className="block text-[16px] text-accent-red">
+              {failedCount}
+            </strong>
             <span className="text-[9px] text-[#667286]">실패</span>
           </div>
           <div className="rounded border border-border-1 p-2">
-            <strong className="block text-[16px] text-[#34d399]">{successCount}</strong>
-            <span className="text-[9px] text-[#667286]">반영 완료 ({totalApplied.toLocaleString()}건)</span>
+            <strong className="block text-[16px] text-[#34d399]">
+              {successCount}
+            </strong>
+            <span className="text-[9px] text-[#667286]">
+              반영 완료 ({totalApplied.toLocaleString()}건)
+            </span>
           </div>
         </div>
         <ul className="space-y-1">
           {batchState.items.map((it) => (
-            <li key={it.key} className="rounded border border-border-1 px-2.5 py-1.5 text-[11px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[#a0aabc]">{it.label}</span>
-                {it.state === 'pending' && <span className="text-[#596476]">대기</span>}
-                {it.state === 'running' && <span className="text-accent-blue">호출 중...</span>}
-                {it.state === 'previewed' && <span className="text-accent-blue">미리보기 완료 ({it.previewCount ?? 0}건)</span>}
-                {it.state === 'applying' && <span className="text-accent-blue">반영 중...</span>}
-                {it.state === 'success' && (
-                  <span className="text-[#34d399]">
+            <li
+              key={it.key}
+              className="rounded border border-border-1 px-2.5 py-1.5 text-[11px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-7">
+                  <span className="shrink-0 text-[#a0aabc]">{it.label}</span>
+                  {it.state === "previewed" && it.warning && (
+                    <span className="truncate text-[#d6a24a]">
+                      ⚠ {it.warning}
+                    </span>
+                  )}
+                </div>
+                {it.state === "pending" && (
+                  <span className="shrink-0 text-[#596476]">대기</span>
+                )}
+                {it.state === "running" && (
+                  <span className="shrink-0 text-accent-blue">호출 중...</span>
+                )}
+                {it.state === "previewed" && (
+                  <span className="shrink-0 text-accent-blue">
+                    미리보기 완료 ({it.previewCount ?? 0}건)
+                  </span>
+                )}
+                {it.state === "applying" && (
+                  <span className="shrink-0 text-accent-blue">반영 중...</span>
+                )}
+                {it.state === "success" && (
+                  <span className="shrink-0 text-[#34d399]">
                     신규 {it.added ?? 0} · 수정 {it.updated ?? 0}
                   </span>
                 )}
-                {it.state === 'failed' && <span className="text-accent-red">{it.error ?? '실패'}</span>}
+                {it.state === "failed" && (
+                  <span className="shrink-0 text-accent-red">
+                    {it.error ?? "실패"}
+                  </span>
+                )}
               </div>
-              {it.state === 'previewed' && it.warning && <p className="mt-1 text-[9px] text-[#d6a24a]">⚠ {it.warning}</p>}
             </li>
           ))}
         </ul>
@@ -758,12 +1062,14 @@ function BatchResult({
             className="flex h-[38px] items-center gap-1.5 rounded-md bg-[#2867ad] px-3.5 text-[11px] text-white disabled:opacity-55"
           >
             <AdminIcon name="database" size={17} />
-            {applying ? '반영 중...' : `미리보기 통과 ${previewedCount}건 데이터베이스 반영`}
+            {applying
+              ? "반영 중..."
+              : `미리보기 통과 ${previewedCount}건 데이터베이스 반영`}
           </button>
         </div>
       )}
     </AdminPanel>
-  )
+  );
 }
 
 function CollectionResult({
@@ -775,20 +1081,26 @@ function CollectionResult({
   setJsonOpen,
   onApply,
 }: {
-  loading: boolean
-  result: CollectCallResponse | null
-  applied: CollectApplyResponse | null
-  applying: boolean
-  jsonOpen: boolean
-  setJsonOpen: (v: boolean) => void
-  onApply: () => void
+  loading: boolean;
+  result: CollectCallResponse | null;
+  applied: CollectApplyResponse | null;
+  applying: boolean;
+  jsonOpen: boolean;
+  setJsonOpen: (v: boolean) => void;
+  onApply: () => void;
 }) {
   return (
     <AdminPanel className="min-h-[462px] overflow-hidden">
       <AdminPanelHead
         eyebrow="RESPONSE PREVIEW"
         title="수집 결과 미리보기"
-        right={result ? <span className="text-[10px] text-[#34d399]">HTTP {result.httpStatus ?? '-'}</span> : undefined}
+        right={
+          result ? (
+            <span className="text-[10px] text-[#34d399]">
+              HTTP {result.httpStatus ?? "-"}
+            </span>
+          ) : undefined
+        }
       />
 
       {!loading && !result && (
@@ -796,7 +1108,9 @@ function CollectionResult({
           <div className="mb-3.5 grid size-[58px] place-items-center rounded-[10px] border border-[#2d3744] bg-[#111721] text-[#546174]">
             <AdminIcon name="code" size={28} />
           </div>
-          <strong className="text-[13px] text-[#8a95a6]">API 응답 대기 중</strong>
+          <strong className="text-[13px] text-[#8a95a6]">
+            API 응답 대기 중
+          </strong>
           <p className="mt-1.5 text-[11px] leading-[1.7]">
             요청 파라미터를 입력하고 API 호출 버튼을 누르면
             <br />
@@ -808,19 +1122,29 @@ function CollectionResult({
       {loading && (
         <div className="flex h-[399px] flex-col items-center justify-center text-center text-[#5e697b]">
           <span className="mb-[18px] size-[34px] animate-spin rounded-full border-2 border-[#29394c] border-t-accent-blue" />
-          <strong className="text-[13px] text-[#8a95a6]">데이터를 처리하고 있습니다</strong>
-          <p className="mt-1.5 text-[11px] leading-[1.7]">API 응답 수신 및 스키마 검증 중</p>
+          <strong className="text-[13px] text-[#8a95a6]">
+            데이터를 처리하고 있습니다
+          </strong>
+          <p className="mt-1.5 text-[11px] leading-[1.7]">
+            API 응답 수신 및 스키마 검증 중
+          </p>
         </div>
       )}
 
       {!loading && result && (
         <div className="p-[18px]">
-          {result.state === 'failed' ? (
+          {result.state === "failed" ? (
             <div className="flex items-start gap-2.5 rounded-md border border-[#66303a] bg-[#321b22] p-2.5 text-accent-red">
               <AdminIcon name="alert" />
               <p>
-                <strong className="block text-[12px]">{result.errorTitle ?? '수집 실패'}</strong>
-                {result.errorDetail && <span className="mt-1 block whitespace-pre-line text-[10px] leading-[1.6] text-[#aa6670]">{result.errorDetail}</span>}
+                <strong className="block text-[12px]">
+                  {result.errorTitle ?? "수집 실패"}
+                </strong>
+                {result.errorDetail && (
+                  <span className="mt-1 block whitespace-pre-line text-[10px] leading-[1.6] text-[#aa6670]">
+                    {result.errorDetail}
+                  </span>
+                )}
               </p>
             </div>
           ) : (
@@ -829,8 +1153,14 @@ function CollectionResult({
                 <div className="mb-3 flex items-start gap-2.5 rounded-md border border-[#5a4a24] bg-[#2f2614] p-2.5 text-[#d6a24a]">
                   <AdminIcon name="alert" />
                   <p>
-                    <strong className="block text-[12px]">{result.errorTitle}</strong>
-                    {result.errorDetail && <span className="mt-1 block whitespace-pre-line text-[10px] leading-[1.6] text-[#c2a06a]">{result.errorDetail}</span>}
+                    <strong className="block text-[12px]">
+                      {result.errorTitle}
+                    </strong>
+                    {result.errorDetail && (
+                      <span className="mt-1 block whitespace-pre-line text-[10px] leading-[1.6] text-[#c2a06a]">
+                        {result.errorDetail}
+                      </span>
+                    )}
                   </p>
                 </div>
               )}
@@ -838,9 +1168,13 @@ function CollectionResult({
                 <div className="mb-3 flex items-center gap-2.5 rounded-md border border-[#24584b] bg-[#15312b] p-2.5 text-[#34d399]">
                   <AdminIcon name="check" />
                   <p>
-                    <strong className="block text-[12px]">데이터베이스 반영 완료</strong>
+                    <strong className="block text-[12px]">
+                      데이터베이스 반영 완료
+                    </strong>
                     <span className="mt-1 block text-[10px] text-[#6ea99a]">
-                      신규 {applied.addedCount.toLocaleString()}건 · 수정 {applied.updatedCount.toLocaleString()}건 · 실패 {applied.failedCount.toLocaleString()}건
+                      신규 {applied.addedCount.toLocaleString()}건 · 수정{" "}
+                      {applied.updatedCount.toLocaleString()}건 · 실패{" "}
+                      {applied.failedCount.toLocaleString()}건
                     </span>
                   </p>
                 </div>
@@ -850,25 +1184,47 @@ function CollectionResult({
                   <AdminIcon name="check" size={24} />
                 </span>
                 <p className="flex-1">
-                  <strong className="block text-[13px] text-text-primary">API 응답 및 검증 성공</strong>
-                  <small className="mt-1 block text-[10px] text-[#6a7689]">파싱에 성공한 데이터만 DB 반영 대상입니다.</small>
+                  <strong className="block text-[13px] text-text-primary">
+                    API 응답 및 검증 성공
+                  </strong>
+                  <small className="mt-1 block text-[10px] text-[#6a7689]">
+                    파싱에 성공한 데이터만 DB 반영 대상입니다.
+                  </small>
                 </p>
               </div>
               <div className="my-4 grid grid-cols-3 rounded-md border border-border-1">
                 <div className="p-[14px]">
-                  <span className="block text-[10px] text-[#667286]">응답 데이터</span>
-                  <strong className="mt-1.5 block text-[19px] font-semibold text-text-primary">{result.requestedCount?.toLocaleString() ?? '-'}</strong>
-                  <small className="mt-0.5 block text-[9px] uppercase text-[#596476]">records</small>
+                  <span className="block text-[10px] text-[#667286]">
+                    응답 데이터
+                  </span>
+                  <strong className="mt-1.5 block text-[19px] font-semibold text-text-primary">
+                    {result.requestedCount?.toLocaleString() ?? "-"}
+                  </strong>
+                  <small className="mt-0.5 block text-[9px] uppercase text-[#596476]">
+                    records
+                  </small>
                 </div>
                 <div className="border-l border-border-1 p-[14px]">
-                  <span className="block text-[10px] text-[#667286]">반영 대상</span>
-                  <strong className="mt-1.5 block text-[19px] font-semibold text-[#34d399]">{result.previewCount.toLocaleString()}</strong>
-                  <small className="mt-0.5 block text-[9px] uppercase text-[#596476]">parsed</small>
+                  <span className="block text-[10px] text-[#667286]">
+                    반영 대상
+                  </span>
+                  <strong className="mt-1.5 block text-[19px] font-semibold text-[#34d399]">
+                    {result.previewCount.toLocaleString()}
+                  </strong>
+                  <small className="mt-0.5 block text-[9px] uppercase text-[#596476]">
+                    parsed
+                  </small>
                 </div>
                 <div className="border-l border-border-1 p-[14px]">
-                  <span className="block text-[10px] text-[#667286]">제외됨</span>
-                  <strong className="mt-1.5 block text-[19px] font-semibold text-text-primary">{result.failedCount.toLocaleString()}</strong>
-                  <small className="mt-0.5 block text-[9px] uppercase text-[#596476]">excluded</small>
+                  <span className="block text-[10px] text-[#667286]">
+                    제외됨
+                  </span>
+                  <strong className="mt-1.5 block text-[19px] font-semibold text-text-primary">
+                    {result.failedCount.toLocaleString()}
+                  </strong>
+                  <small className="mt-0.5 block text-[9px] uppercase text-[#596476]">
+                    excluded
+                  </small>
                 </div>
               </div>
               <button
@@ -877,9 +1233,12 @@ function CollectionResult({
                 className="flex h-[41px] w-full items-center justify-between rounded-md border border-[#2b3542] bg-[#111720] px-2.5 text-[11px] text-[#8792a3]"
               >
                 <span className="flex items-center gap-1.5">
-                  <AdminIcon name="code" size={17} /> 파싱된 샘플 데이터 (최대 5건)
+                  <AdminIcon name="code" size={17} /> 파싱된 샘플 데이터 (최대
+                  5건)
                 </span>
-                <b className="font-medium text-[#6da5e9]">{jsonOpen ? '접기' : '펼치기'}</b>
+                <b className="font-medium text-[#6da5e9]">
+                  {jsonOpen ? "접기" : "펼치기"}
+                </b>
               </button>
               {jsonOpen && (
                 <pre className="mt-1.5 max-h-[254px] overflow-auto rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
@@ -894,7 +1253,11 @@ function CollectionResult({
                   className="flex h-[38px] items-center gap-1.5 rounded-md bg-[#2867ad] px-3.5 text-[11px] text-white disabled:opacity-55"
                 >
                   <AdminIcon name="database" size={17} />
-                  {applying ? '반영 중...' : applied ? 'DB 반영 완료' : '데이터베이스 반영'}
+                  {applying
+                    ? "반영 중..."
+                    : applied
+                      ? "DB 반영 완료"
+                      : "데이터베이스 반영"}
                 </button>
               </div>
             </>
@@ -902,5 +1265,5 @@ function CollectionResult({
         </div>
       )}
     </AdminPanel>
-  )
+  );
 }
