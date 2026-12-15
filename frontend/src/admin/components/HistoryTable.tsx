@@ -78,7 +78,7 @@ export function HistoryTable({
           )
         }
       />
-      <div className="overflow-x-auto">
+      <div className="scroll-hover overflow-x-auto">
         <table className="w-full min-w-[945px] border-collapse text-[11px]">
           <thead>
             <tr>

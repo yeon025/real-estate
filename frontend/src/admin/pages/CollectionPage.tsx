@@ -975,7 +975,7 @@ function BatchResult({
           ) : undefined
         }
       />
-      <div className="max-h-[399px] overflow-auto p-[18px]">
+      <div className="scroll-hover max-h-[399px] overflow-auto p-[18px]">
         <div className="mb-3 grid grid-cols-4 gap-2 text-center">
           <div className="rounded border border-border-1 p-2">
             <strong className="block text-[16px] text-text-primary">
@@ -1242,7 +1242,7 @@ function CollectionResult({
                 </b>
               </button>
               {jsonOpen && (
-                <pre className="mt-1.5 max-h-[254px] overflow-auto rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
+                <pre className="scroll-hover mt-1.5 max-h-[254px] overflow-auto rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
                   <code>{JSON.stringify(result.samplePreview, null, 2)}</code>
                 </pre>
               )}

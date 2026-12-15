@@ -57,7 +57,7 @@ export function SearchModal() {
           />
         </div>
 
-        <div className="overscroll-contain flex-1 overflow-y-auto px-3.5 pb-3">
+        <div className="scroll-hover overscroll-contain flex-1 overflow-y-auto px-3.5 pb-3">
           <span className="block px-0.5 pb-1.5 text-[8px] text-[#5e6a7d]">
             {searching ? '검색 중...' : `검색 결과 ${results.length}개`}
           </span>

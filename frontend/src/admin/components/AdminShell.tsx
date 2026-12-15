@@ -34,7 +34,7 @@ export function AdminShell({
   return (
     <div className="h-screen overflow-x-clip bg-surface-0 text-[15px] text-text-primary">
       <AdminSidebar />
-      <div className="ml-[244px] h-screen overflow-x-clip overflow-y-auto">
+      <div className="scroll-hover ml-[244px] h-screen overflow-x-clip overflow-y-auto">
         <AdminHeader title={title} description={description} />
         <div style={{ height: naturalHeight ? naturalHeight * CONTENT_SCALE : undefined }}>
           <main

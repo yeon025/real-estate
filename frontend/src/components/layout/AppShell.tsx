@@ -37,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen bg-surface-0 text-text-primary">
       <Sidebar />
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div className="scroll-hover min-h-0 min-w-0 flex-1 overflow-y-auto">
         <Header />
         <main className="px-6 pb-10 pt-4">
           {loading ? (

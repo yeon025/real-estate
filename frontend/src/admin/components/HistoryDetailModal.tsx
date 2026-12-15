@@ -65,7 +65,7 @@ export function HistoryDetailModal({
   return (
     <AdminModalBackdrop close={close}>
       <div
-        className="max-h-[88vh] w-[min(720px,calc(100vw-30px))] overflow-auto rounded-[9px] border border-[#3a4554] bg-surface-2 shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
+        className="scroll-hover max-h-[88vh] w-[min(720px,calc(100vw-30px))] overflow-auto rounded-[9px] border border-[#3a4554] bg-surface-2 shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between border-b border-border-1 p-[21px]">
@@ -132,7 +132,7 @@ export function HistoryDetailModal({
               <span>원본 응답 미리보기</span>
               <b className="font-normal text-[#586476]">raw</b>
             </div>
-            <pre className="mx-[18px] max-h-[254px] overflow-auto whitespace-pre rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
+            <pre className="scroll-hover mx-[18px] max-h-[254px] overflow-auto whitespace-pre rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
               <code>{formatRawResponse(job.rawResponse)}</code>
             </pre>
             {retryResult && <p className="mx-[18px] mt-2.5 text-[11px] text-[#8b96a7]">{retryResult}</p>}

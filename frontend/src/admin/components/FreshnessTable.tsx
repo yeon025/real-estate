@@ -12,7 +12,7 @@ export function FreshnessTable({ rows }: { rows: FreshnessRow[] }) {
   return (
     <AdminPanel>
       <AdminPanelHead eyebrow="DATA FRESHNESS" title="데이터 갱신 현황" />
-      <div className="overflow-x-auto">
+      <div className="scroll-hover overflow-x-auto">
         <table className="w-full min-w-[588px] border-collapse text-[11px]">
           <thead>
             <tr>

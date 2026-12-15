@@ -33,7 +33,7 @@ export function TransactionTable({
   return (
     <Card className="overflow-hidden">
       <CardHeader eyebrow="RECENT TRANSACTIONS" title="최근 실거래 내역" right={right} />
-      <div className="overflow-x-auto">
+      <div className="scroll-hover overflow-x-auto">
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="bg-surface-3">

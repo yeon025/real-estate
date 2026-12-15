@@ -57,6 +57,23 @@ button:disabled,
   cursor: not-allowed;
 }
 
+.scroll-hover {
+  scrollbar-width: auto;
+  scrollbar-color: transparent transparent;
+}
+
+.scroll-hover:hover {
+  scrollbar-color: var(--color-border-4) transparent;
+}
+
+.scroll-hover::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+.scroll-hover:hover::-webkit-scrollbar-thumb {
+  background: var(--color-border-4);
+}
+
 @keyframes progress {
   from {
     transform: translateX(-70%);
