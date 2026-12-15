@@ -10,7 +10,7 @@ import json
 import time
 from datetime import date, datetime, timezone
 
-from sqlalchemy import column, select
+from sqlalchemy import column, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,9 +95,25 @@ class PipelineError(Exception):
     pass
 
 
+async def _sale_rent_precondition_warning(db: AsyncSession, lawd_cd: str | None) -> str | None:
+    """매매/전월세는 complex_id 매칭에 단지 목록(complexes)이 필요하다. 아직 그 지역의
+    단지 목록이 없으면, 수집 자체는 막지 않되(데이터는 정상적으로 받아온다) 나중에
+    complex_id가 전부 비어 있을 수 있음을 미리 경고한다."""
+    if not lawd_cd:
+        return None
+    count = (await db.execute(select(func.count()).select_from(Complex).where(Complex.sigungu_code == lawd_cd))).scalar_one()
+    if count == 0:
+        return "등록된 단지가 없습니다. 먼저 단지 목록을 수집하세요."
+    return None
+
+
 async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수동") -> CollectionJob:
     if kind not in KINDS:
         raise PipelineError(f"알 수 없는 kind: {kind}")
+
+    precondition_warning: str | None = None
+    if kind in ("sale", "rent"):
+        precondition_warning = await _sale_rent_precondition_warning(db, params.get("lawd_cd"))
 
     requested_at = datetime.now(timezone.utc)
     started = time.monotonic()
@@ -331,6 +347,14 @@ async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수�
             job.error_title = "일부 페이지 수집 실패"
             job.error_detail = incomplete_note
 
+    if precondition_warning:
+        if job.error_title:
+            job.error_title = f"{job.error_title} / 단지 목록 필요"
+            job.error_detail = f"{job.error_detail}\n{precondition_warning}"
+        else:
+            job.error_title = "단지 목록 필요"
+            job.error_detail = precondition_warning
+
     job.state = "previewed" if parsed_items else "failed"
     if not parsed_items and not job.error_title:
         job.error_title = "반영할 데이터 없음"
@@ -355,7 +379,9 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
 
     if job.kind == "sale":
         for item in items:
-            complex_id = await match_complex_id(db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"])
+            complex_id = await match_complex_id(
+                db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
+            )
             row = {**item, "complex_id": complex_id, "raw_response": item, "source_job_id": job.id}
             # xmax = 0 이면 이번 커맨드에서 새로 생긴(INSERT) 행, 아니면 기존 행을 UPDATE한 것
             # (실제 Postgres에서 직접 검증한 트릭: xmin은 insert/update 모두 0이 아니라 구분에 못 씀)
@@ -376,7 +402,9 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
 
     elif job.kind == "rent":
         for item in items:
-            complex_id = await match_complex_id(db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"])
+            complex_id = await match_complex_id(
+                db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
+            )
             row = {**item, "complex_id": complex_id, "raw_response": item, "source_job_id": job.id}
             result = await db.execute(
                 pg_insert(RentTransaction)
