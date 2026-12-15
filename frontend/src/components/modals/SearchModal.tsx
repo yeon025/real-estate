@@ -33,10 +33,10 @@ export function SearchModal() {
       onMouseDown={closeSearchModal}
     >
       <div
-        className="w-[min(540px,calc(100vw-30px))] overflow-hidden rounded-[10px] border border-[#394454] bg-[#141a24] shadow-[0_24px_80px_rgba(0,0,0,0.73)]"
+        className="flex max-h-[min(640px,76vh)] w-[min(540px,calc(100vw-30px))] flex-col overflow-hidden rounded-[10px] border border-[#394454] bg-[#141a24] shadow-[0_24px_80px_rgba(0,0,0,0.73)]"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-border-1 px-[18px] py-[17px]">
+        <div className="flex shrink-0 items-center justify-between border-b border-border-1 px-[18px] py-[17px]">
           <div>
             <span className="mb-1 block text-[8px] text-[#667286]">관심 아파트 추가</span>
             <strong className="text-[14px] font-semibold text-text-primary">아파트 검색</strong>
@@ -46,7 +46,7 @@ export function SearchModal() {
           </button>
         </div>
 
-        <div className="m-3.5 flex h-[46px] items-center gap-2.5 rounded-md border border-[#3a4657] bg-[#0e131b] px-3.5 text-[#687588] focus-within:border-[#4d88ce]">
+        <div className="m-3.5 flex h-[46px] shrink-0 items-center gap-2.5 rounded-md border border-[#3a4657] bg-[#0e131b] px-3.5 text-[#687588] focus-within:border-[#4d88ce]">
           <Icon name="search" />
           <input
             autoFocus
@@ -57,7 +57,7 @@ export function SearchModal() {
           />
         </div>
 
-        <div className="px-3.5 pb-3">
+        <div className="overscroll-contain flex-1 overflow-y-auto px-3.5 pb-3">
           <span className="block px-0.5 pb-1.5 text-[8px] text-[#5e6a7d]">
             {searching ? '검색 중...' : `검색 결과 ${results.length}개`}
           </span>
@@ -79,7 +79,7 @@ export function SearchModal() {
           ))}
         </div>
 
-        <p className="border-t border-border-1 bg-[#111720] px-4 py-2.5 text-[8px] text-[#5d697c]">
+        <p className="shrink-0 border-t border-border-1 bg-[#111720] px-4 py-2.5 text-[8px] text-[#5d697c]">
           검색 결과는 실제로 수집된 단지만 표시됩니다.
         </p>
       </div>
