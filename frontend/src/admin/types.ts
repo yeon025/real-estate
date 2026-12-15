@@ -1,5 +1,5 @@
 export type JobKind = 'sale' | 'rent' | 'complex_list' | 'complex_info' | 'official_price'
-export type DatasetGroup = 'sale' | 'rent' | 'complex' | 'official'
+export type DatasetGroup = 'sale' | 'rent' | 'complex'
 export type JobState = 'success' | 'failed' | 'warning' | 'previewed'
 
 export interface JobSummary {

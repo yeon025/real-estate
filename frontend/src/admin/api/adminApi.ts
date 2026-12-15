@@ -17,7 +17,6 @@ export interface DatasetsResponse {
   sale: DatasetRangeStat
   rent: DatasetRangeStat
   complex: DatasetCountStat
-  official: DatasetCountStat
 }
 
 export function getDatasets() {

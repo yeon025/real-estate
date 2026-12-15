@@ -109,32 +109,6 @@ class RentTransaction(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class OfficialPrice(Base):
-    """브이월드 getApartHousingPriceAttr(공동주택가격 속성정보) 수집 결과.
-    pnu(지번코드)는 kaptCode와 전혀 다른 체계라, 매매/전월세와 동일한 규칙
-    (법정동코드 5자리 + 완전히 같은 이름, 정확히 하나만 걸릴 때만)으로 complexes와 연결한다."""
-
-    __tablename__ = "official_prices"
-    __table_args__ = (
-        UniqueConstraint("pnu", "dong_nm", "ho_nm", "stdr_year", name="uq_official_price_natural_key"),
-    )
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    complex_id: Mapped[str | None] = mapped_column(ForeignKey("complexes.kapt_code"))
-    pnu: Mapped[str] = mapped_column(String(19), nullable=False)
-    ld_code: Mapped[str | None] = mapped_column(String(10))
-    apt_nm: Mapped[str] = mapped_column(String(200), nullable=False)
-    dong_nm: Mapped[str] = mapped_column(String(20), nullable=False, default="")
-    ho_nm: Mapped[str] = mapped_column(String(20), nullable=False, default="")
-    floor_nm: Mapped[str | None] = mapped_column(String(20))
-    exclu_use_ar: Mapped[float | None] = mapped_column(Numeric(7, 2))
-    stdr_year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    public_price: Mapped[int] = mapped_column(Integer, nullable=False)  # 만원 (원 단위 pblntfPc를 변환해서 저장)
-    raw_response: Mapped[dict] = mapped_column(JSON, nullable=False)
-    source_job_id: Mapped[int | None] = mapped_column(ForeignKey("collection_jobs.id"))
-    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
 class CollectionJob(Base):
     """관리자 '데이터 수집'/'수집 이력'/'API 관리' 3개 화면의 공통 기반.
     call() 단계에서 파싱된 후보 데이터를 parsed_items에 임시로 담아두고,

@@ -12,5 +12,4 @@ export const DATASET_GROUP_META: Record<DatasetGroup, { label: string; color: st
   sale: { label: '매매 실거래가', color: '#60A5FA' },
   rent: { label: '전월세 실거래가', color: '#2DD4BF' },
   complex: { label: '단지 정보', color: '#FBBF24' },
-  official: { label: '공동주택 공시가격', color: '#A78BFA' },
 }

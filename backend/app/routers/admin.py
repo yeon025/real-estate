@@ -12,7 +12,6 @@ from app.db.models import (
     AdminNotificationSettings,
     CollectionJob,
     Complex,
-    OfficialPrice,
     RentTransaction,
     SaleTransaction,
     User,
@@ -51,7 +50,6 @@ async def get_datasets(db: AsyncSession = Depends(get_db)) -> dict:
         )
     ).one()
     complex_count = (await db.execute(select(func.count()).select_from(Complex))).scalar_one()
-    official_count = (await db.execute(select(func.count()).select_from(OfficialPrice))).scalar_one()
 
     def last_collected(kind: str):
         return select(func.max(CollectionJob.responded_at)).where(
@@ -60,7 +58,6 @@ async def get_datasets(db: AsyncSession = Depends(get_db)) -> dict:
 
     sale_last = (await db.execute(last_collected("sale"))).scalar_one()
     rent_last = (await db.execute(last_collected("rent"))).scalar_one()
-    official_last = (await db.execute(last_collected("official_price"))).scalar_one()
     complex_last = (
         await db.execute(
             select(func.max(CollectionJob.responded_at)).where(
@@ -74,7 +71,6 @@ async def get_datasets(db: AsyncSession = Depends(get_db)) -> dict:
         "sale": {"storedCount": sale_count, "rangeFrom": sale_min, "rangeTo": sale_max, "lastCollectedAt": sale_last},
         "rent": {"storedCount": rent_count, "rangeFrom": rent_min, "rangeTo": rent_max, "lastCollectedAt": rent_last},
         "complex": {"storedCount": complex_count, "lastCollectedAt": complex_last},
-        "official": {"storedCount": official_count, "lastCollectedAt": official_last},
     }
 
 
