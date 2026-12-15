@@ -1,21 +1,30 @@
-import { useState } from 'react'
-import type { ReactNode } from 'react'
-import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
-import { Card, CardHeader } from '../ui/Card'
-import { LegendToggle } from '../ui/PillTabs'
+import { useState } from "react";
+import type { ReactNode } from "react";
+import {
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Scatter,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Card, CardHeader } from "../ui/Card";
+import { LegendToggle } from "../ui/PillTabs";
 
-export type AvgPoint = { x: number; y: number; label: string }
-export type ActualPoint = { x: number; y: number; date: string }
+export type AvgPoint = { x: number; y: number; label: string };
+export type ActualPoint = { x: number; y: number; date: string };
 
 function formatEok(value: number) {
-  return `${Math.round(value / 10000)}억`
+  return `${Math.round(value / 10000)}억`;
 }
 
 function formatAxisDate(ts: number, fine: boolean) {
-  const d = new Date(ts)
+  const d = new Date(ts);
   return fine
-    ? `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
-    : `${String(d.getFullYear() % 100).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`
+    ? `${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`
+    : `${String(d.getFullYear() % 100).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function TrendTooltip({
@@ -23,58 +32,77 @@ function TrendTooltip({
   payload,
   valueFormatter,
 }: {
-  active?: boolean
-  payload?: { dataKey?: string; value?: number; color?: string; payload?: AvgPoint | ActualPoint }[]
-  valueFormatter: (value: number) => string
+  active?: boolean;
+  payload?: {
+    dataKey?: string;
+    value?: number;
+    color?: string;
+    payload?: AvgPoint | ActualPoint;
+  }[];
+  valueFormatter: (value: number) => string;
 }) {
-  const avgEntries = payload?.filter((p) => p.payload && 'label' in p.payload) ?? []
-  if (!active || !avgEntries.length) return null
+  const avgEntries =
+    payload?.filter((p) => p.payload && "label" in p.payload) ?? [];
+  if (!active || !avgEntries.length) return null;
   return (
     <div className="rounded-md border border-[#3a4656] bg-[#10161ff0] p-2.5 text-[11px] shadow-xl">
       {avgEntries.map((p, i) => {
-        const point = p.payload as AvgPoint
+        const point = p.payload as AvgPoint;
         return (
-          <div key={i} className="flex items-center justify-between gap-4 py-0.5">
+          <div
+            key={i}
+            className="flex items-center justify-between gap-4 py-0.5"
+          >
             <span className="flex items-center gap-1 text-text-secondary">
-              <span className="size-1.5 rounded-full" style={{ backgroundColor: p.color }} />
+              <span
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: p.color }}
+              />
               {`평균 (${point.label})`}
             </span>
-            <span className="font-bold text-text-primary">{valueFormatter(Number(p.value))}</span>
+            <span className="font-bold text-text-primary">
+              {valueFormatter(Number(p.value))}
+            </span>
           </div>
-        )
+        );
       })}
     </div>
-  )
+  );
 }
 
 export function SaleTrendChart({
   title,
-  eyebrow = 'MONTHLY TREND',
+  eyebrow = "MONTHLY TREND",
   avgData,
   actualData,
-  color = '#60a5fa',
-  actualColor = '#fca5a5',
+  color = "#60a5fa",
+  actualColor = "#fca5a5",
   fine,
   valueFormatter = formatEok,
   right,
 }: {
-  title: string
-  eyebrow?: string
-  avgData: AvgPoint[]
-  actualData: ActualPoint[]
-  color?: string
-  actualColor?: string
-  fine: boolean
-  valueFormatter?: (value: number) => string
-  right?: ReactNode
+  title: string;
+  eyebrow?: string;
+  avgData: AvgPoint[];
+  actualData: ActualPoint[];
+  color?: string;
+  actualColor?: string;
+  fine: boolean;
+  valueFormatter?: (value: number) => string;
+  right?: ReactNode;
 }) {
-  const [visible, setVisible] = useState({ avg: true, actual: true })
+  const [visible, setVisible] = useState({ avg: true, actual: true });
 
   return (
     <Card className="flex flex-col">
       <CardHeader eyebrow={eyebrow} title={title} right={right} />
       <div className="flex items-center gap-1.5 px-4 py-2.5">
-        <LegendToggle color={color} label="평균" active={visible.avg} onToggle={() => setVisible((v) => ({ ...v, avg: !v.avg }))} />
+        <LegendToggle
+          color={color}
+          label="평균"
+          active={visible.avg}
+          onToggle={() => setVisible((v) => ({ ...v, avg: !v.avg }))}
+        />
         <LegendToggle
           color={actualColor}
           label="실거래가"
@@ -89,21 +117,23 @@ export function SaleTrendChart({
             <XAxis
               dataKey="x"
               type="number"
-              domain={['dataMin', 'dataMax']}
+              domain={["dataMin", "dataMax"]}
               tickFormatter={(ts) => formatAxisDate(Number(ts), fine)}
-              tick={{ fill: '#647084', fontSize: 11 }}
-              axisLine={{ stroke: '#293441' }}
+              tick={{ fill: "#647084", fontSize: 11 }}
+              axisLine={{ stroke: "#293441" }}
               tickLine={false}
             />
             <YAxis
               dataKey="y"
               tickFormatter={valueFormatter}
-              tick={{ fill: '#647084', fontSize: 11 }}
+              tick={{ fill: "#647084", fontSize: 11 }}
               axisLine={false}
               tickLine={false}
               width={36}
             />
-            <Tooltip content={<TrendTooltip valueFormatter={valueFormatter} />} />
+            <Tooltip
+              content={<TrendTooltip valueFormatter={valueFormatter} />}
+            />
             {visible.avg && (
               <Line
                 data={avgData}
@@ -116,11 +146,17 @@ export function SaleTrendChart({
               />
             )}
             {visible.actual && (
-              <Scatter data={actualData} dataKey="y" fill={actualColor} fillOpacity={0.6} isAnimationActive={false} />
+              <Scatter
+                data={actualData}
+                dataKey="y"
+                fill={actualColor}
+                fillOpacity={0.4}
+                isAnimationActive={false}
+              />
             )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
     </Card>
-  )
+  );
 }

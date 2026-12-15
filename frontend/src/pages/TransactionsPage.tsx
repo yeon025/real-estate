@@ -17,10 +17,16 @@ import type { ApiStats, ApiTransaction, DealType, Transaction } from '../types'
 type MetricLabels = { avg: string; median: string; count: string }
 type TrendPoint = { month: string; date: string; value: number; max: number; min: number }
 
+// 실거래가 산점도는 선택한 기간(최대 '전체')의 거래를 전부 가져와야 평균선과 같은 기간을 덮는다.
+// size=1000으로 자르면 기본 정렬("계약일 최신순")상 최신 거래만 남아 오래된 거래가 통째로
+// 빠지고, 그래서 점이 최근 연도에만 몰려 찍히는 문제가 생긴다 - 가장 거래가 많은 단지도
+// 1만 건을 넘지 않아 이 값이면 '전체' 기간이어도 항상 전부 가져온다.
+const CHART_POINT_FETCH_SIZE = 20000
+
 const METRIC_LABELS: Record<DealType, MetricLabels> = {
-  매매: { avg: '월 평균 거래가', median: '월 중위 가격', count: '월 거래량' },
-  전세: { avg: '월 평균 보증금', median: '월 중위 가격', count: '월 거래량' },
-  월세: { avg: '월 평균 월세', median: '월 중위 가격', count: '월 거래량' },
+  매매: { avg: '평균 거래가', median: '중위 가격', count: '거래량' },
+  전세: { avg: '평균 보증금', median: '중위 가격', count: '거래량' },
+  월세: { avg: '평균 월세', median: '중위 가격', count: '거래량' },
 }
 
 function toDisplayTransaction(tx: ApiTransaction): Transaction {
@@ -35,30 +41,25 @@ function toDisplayTransaction(tx: ApiTransaction): Transaction {
   }
 }
 
-function buildMetrics(
-  labels: MetricLabels,
-  valueFmt: (v: number | null) => string,
-  period: string,
-  stats: ApiStats | null,
-) {
+function buildMetrics(labels: MetricLabels, valueFmt: (v: number | null) => string, stats: ApiStats | null) {
   return [
     { label: labels.avg, value: stats ? valueFmt(stats.avg) : '-' },
     { label: labels.median, value: stats ? valueFmt(stats.median) : '-' },
-    { label: `${period} 최고가`, value: stats ? valueFmt(stats.max) : '-' },
-    { label: `${period} 최저가`, value: stats ? valueFmt(stats.min) : '-' },
+    { label: '최고가', value: stats ? valueFmt(stats.max) : '-' },
+    { label: '최저가', value: stats ? valueFmt(stats.min) : '-' },
     { label: labels.count, value: stats ? `${stats.count}건` : '-' },
   ]
 }
 
-function buildRentMetrics(period: string, depositStats: ApiStats | null, rentStats: ApiStats | null) {
+function buildRentMetrics(depositStats: ApiStats | null, rentStats: ApiStats | null) {
   const combine = (d: number | null | undefined, r: number | null | undefined) =>
     d != null && r != null ? `${formatWon(d)} / ${r}만` : '-'
   return [
-    { label: '월 평균 보증금/월세', value: combine(depositStats?.avg, rentStats?.avg) },
-    { label: '월 중위 보증금/월세', value: combine(depositStats?.median, rentStats?.median) },
-    { label: `${period} 최고가`, value: combine(depositStats?.max, rentStats?.max) },
-    { label: `${period} 최저가`, value: combine(depositStats?.min, rentStats?.min) },
-    { label: '월 거래량', value: rentStats ? `${rentStats.count}건` : '-' },
+    { label: '평균 보증금/월세', value: combine(depositStats?.avg, rentStats?.avg) },
+    { label: '중위 보증금/월세', value: combine(depositStats?.median, rentStats?.median) },
+    { label: '최고가', value: combine(depositStats?.max, rentStats?.max) },
+    { label: '최저가', value: combine(depositStats?.min, rentStats?.min) },
+    { label: '거래량', value: rentStats ? `${rentStats.count}건` : '-' },
   ]
 }
 
@@ -156,7 +157,7 @@ export function TransactionsPage() {
     }
     let cancelled = false
 
-    getTransactions(selected.id, dealType, 1, 1000, filters).then((txRes) => {
+    getTransactions(selected.id, dealType, 1, CHART_POINT_FETCH_SIZE, filters).then((txRes) => {
       if (cancelled) return
       const points = txRes.items
         .map((tx) => {
@@ -181,7 +182,7 @@ export function TransactionsPage() {
     }
     let cancelled = false
 
-    getTransactions(selected.id, '월세', 1, 1000, filters).then((txRes) => {
+    getTransactions(selected.id, '월세', 1, CHART_POINT_FETCH_SIZE, filters).then((txRes) => {
       if (cancelled) return
       const toPoints = (field: 'deposit' | 'rent') =>
         txRes.items
@@ -254,7 +255,7 @@ export function TransactionsPage() {
       {dealType === '월세' ? (
         <>
           <div className="grid grid-cols-5 gap-2.5 pt-3">
-            {buildRentMetrics(period, depositStats, stats).map((m) => (
+            {buildRentMetrics(depositStats, stats).map((m) => (
               <SimpleMetric key={m.label} {...m} />
             ))}
           </div>
