@@ -105,7 +105,9 @@ response.apartHousingPrices.field[]:
   pnu, ldCode, aphusNm, dongNm, hoNm, floorNm, prvuseAr, stdrYear, pblntfPc
 response.apartHousingPrices.{totalCount, pageNo, numOfRows, resultCode(빈 문자열 = 성공)}
 ```
-`pblntfPc`(공시가격)는 **원 단위** 숫자로 온다(시스템 전체 관례인 만원 단위로 저장 시 변환 필요). 상세 구현 경위는 `backend/README.md`의 "해결: 브이월드 `INCORRECT_KEY`" 참고.
+`pblntfPc`(공시가격)는 **원 단위** 숫자로 온다(시스템 전체 관례인 만원 단위로 저장 시 변환 필요).
+
+**(이동, backend/README.md에서) 조사 경위**: 처음에는 `getApartHousingPriceAttr`만 `INCORRECT_KEY`를 반환했다. 같은 키로 브이월드 검색(search) API를 호출하면 인증은 통과하고 다른 파라미터 오류만 남아서, 키 자체는 유효하다는 것까지는 확인했었다. 원인은 브이월드가 제공하는 공식 샘플 코드(활용신청 상세 > 기능 테스트 버튼)를 확인해보니 `key` 외에 `domain`(키 신청 시 등록한 사이트 URL)이 필수 파라미터였던 것 — 우리 코드는 `key`/`pnu`만 보내고 `domain`/`format`/`numOfRows`/`pageNo`를 전혀 보내지 않아서 생긴 문제였다. `VWORLD_DOMAIN` 환경변수를 추가하고 `app/services/official_price_service.py`에서 이 값들을 같이 보내도록 고쳐서 해결했다(`tests/test_real_apis.py::test_vworld_official_price_against_real_api`로 확인).
 
 ---
 
@@ -371,7 +373,7 @@ backend/
 6. **관리자 나머지**: `summary`, `freshness`, `datasets`(스케줄 저장까지만, 실제 스케줄러 연동은 선택), `external-apis`, `settings`.
 7. **단지 매칭 배치**: `app/collection/matching.py` — 수집된 원본에서 `complex_id`를 채워 넣는 별도 배치. 이게 끝나야 "단지별" 집계(대시보드 summary 등)가 정확해진다.
 8. **보류 항목 재논의 후 구현**: 시장 인사이트 점수, 월세 환산가, `changePct` 기준, 전용면적 버킷 규칙 — 전부 기획 확정이 선행 조건.
-9. **브이월드 활성화 확인 후**: 공시가격 전체(4번 섹션 + 대시보드/통합분석의 공시가격 카드) — 실응답을 받는 즉시 5번 섹션의 `official_prices` 컬럼을 확정하고 진행.
+9. **브이월드 활성화 확인 후**: 공시가격 전체(4번 섹션 + 대시보드의 공시가격 카드) — 실응답을 받는 즉시 5번 섹션의 `official_prices` 컬럼을 확정하고 진행.
 
 ---
 
@@ -439,7 +441,7 @@ pytest -m real_api     # 7개, 실제 국토교통부/브이월드 API 호출, 2
 ```
 - 모킹 테스트와 실제 API 테스트는 파일로 분리(`test_parsing.py`/`test_pipeline.py`/`test_api.py`/`test_google_auth_unit.py` = mock, `test_real_apis.py` = 실제 호출, `pytest.ini`의 `real_api` 마커로 기본 실행에서 제외).
 - 검증한 것: XML/JSON 파싱, call이 데이터 테이블을 안 건드리는지, apply가 insert/update를 올바르게 하는지, 재수집 시 중복이 안 생기는지(자연키 UNIQUE + `xmax=0` 트릭으로 insert/update 구분 — Postgres에서 직접 실험해 확인), 단지 매칭 실패(0개/2개 이상) 시 원본은 보존하고 `complex_id`만 NULL로 남는지, 사용자별 관심 단지 격리, 관리자 권한(403/200), 통계 쿼리(AVG/PERCENTILE_CONT/MAX/COUNT) 정확성, Google OAuth 코드 교환 로직(모킹).
-- **실제 호출 중 버그 1건 발견·수정**: `AptBasisInfoServiceV5`(JSON)는 숫자를 문자열이 아니라 실제 숫자로 줘서(`kaptdaCnt: 182.0`), 문자열 전용으로 짰던 파서가 죽었다. `_parse_int`/`_parse_float`가 문자열·숫자 둘 다 받도록 고쳤다 — mock 테스트만으로는 못 잡았을 버그.
+- **실제 호출 중 버그 1건 발견·수정**: `AptBasisInfoServiceV5`(JSON)는 숫자를 문자열이 아니라 실제 숫자로 줘서(`kaptdaCnt: 182.0`, XML 기반 매매/전월세 API는 전부 `"182"`처럼 문자열), `app/collection/parsing.py`의 파서가 문자열만 가정하고 있다가 `kind=complex_info`를 실제로 호출했을 때(`tests/test_real_apis.py`) 파싱 에러가 났다. `_parse_int`/`_parse_float`가 문자열·숫자 둘 다 받도록 고쳤다 — mock 테스트만으로는 못 잡았을 버그.
 - **테스트 격리 버그 1건 발견·수정**: 실제 서버로 수동 시연(9.6)하면서 개발 DB에 진짜 데이터가 쌓였는데, 그 뒤 전체 테스트를 한 번에 돌리니 일부 테스트가 "DB에 정확히 2행만 있어야 한다"처럼 절대 개수를 가정하다가 깨졌다. 가짜 시군구코드(`99999`)와 조건절 스코핑으로 고쳐서, 이제 개발 DB에 어떤 데이터가 있어도 테스트가 흔들리지 않는다.
 
 ## 9.6 실제 외부 API 호출 성공 여부
@@ -482,7 +484,7 @@ cd backend
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt
 alembic upgrade head
-uvicorn app.main:app --reload   # http://127.0.0.1:8000/docs
+uvicorn app.main:app --reload --no-access-log   # http://127.0.0.1:8000/docs
 
 # 3) 테스트
 pytest                 # 기본: mock/단위
@@ -492,3 +494,12 @@ pytest -m real_api     # 실제 외부 API까지
 `.env` 필수 값(`.env.example` 참고): `MOLIT_SERVICE_KEY`, `VWORLD_API_KEY`, `VWORLD_DOMAIN`(**추가** — 키 신청 시 등록한 도메인/사이트 URL. 이게 빠져서 한동안 `INCORRECT_KEY`가 났었다), `DATABASE_URL`(위 Docker 컨테이너 기준 기본값 들어있음), `JWT_SECRET`(배포 전 교체 필수), `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`(발급 완료 — 한때 Google Cloud Console의 승인된 리디렉션 URI와 `localhost`/`127.0.0.1` 표기가 달라 `redirect_uri_mismatch`가 났었지만 통일해서 해결함), `FRONTEND_URL`(**추가** — 구글 로그인 성공 후 돌려보낼 프론트 주소, 기본값 `http://localhost:5173`), `ADMIN_EMAILS`(이 목록의 이메일로 로그인하면 자동으로 관리자가 됨).
 
 현재 로컬에 Docker Desktop + `apt-analytics-postgres` 컨테이너와 `uvicorn` 개발 서버(포트 8000)가 떠 있는 상태이며, 9.6의 시연 데이터(강남구 단지 50개·매매 47건·전월세 29건, 서초구 단지 200개, 공시가격 세대 1개의 2014~2022년치)가 실제 개발 DB에 남아있다 — 동작 확인용으로 남겨뒀으니 필요 없으면 지워도 된다.
+
+## 9.9 API 호출 중 알아낸 것 (backend/README.md에서 이동)
+
+**URL 패턴**: data.go.kr 상세페이지의 "호출 주소"는 서비스 기본 URL만 보여주고 실제 오퍼레이션 경로를 생략한다. 실제로는 `{기본 URL}/get{서비스명}` 패턴으로 호출해야 한다 (예: `https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade` + `/getRTMSDataSvcAptTrade`). 이 접미사 없이 호출하면 서비스키 유효 여부와 무관하게 `NO_OPENAPI_SERVICE_ERROR`(reasonCode 12)가 반환된다(서비스키를 아예 빼거나 틀린 값을 넣어도 동일한 에러가 나는 것으로 확인 — 즉 이 에러는 키 문제가 아니라 URL 문제임).
+
+## 9.10 확인하지 못한 것 (낮은 확신도, backend/README.md에서 이동)
+
+- `apartment_info_service.py`의 두 오퍼레이션 경로(`getAphusBassInfoV5`, `getAphusDtlInfoV5`)와 `complex_service.py`의 `getSigunguAptList4`는 실제 호출로 데이터가 정상 반환되는 것까지 확인했지만, 공식 명세 문서 자체를 찾아 대조하지는 못했다. 다른 시/도/법정동/도로명 단위 조회 오퍼레이션(`AptListService4`의 나머지 기능)은 구현하지 않았다.
+- `getApartHousingPriceAttr`의 `dongNm`/`hoNm`/`stdrYear`/`domain`은 브이월드 공식 샘플 코드로 필요성은 확인했지만, 각 파라미터의 형식 제약(글자 수, 허용 문자 등)까지는 공식 문서로 확인하지 못했다.

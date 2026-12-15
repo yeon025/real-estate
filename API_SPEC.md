@@ -24,7 +24,6 @@
 | `/dashboard`       | 관심 단지 요약 카드, 가격 추이, 최근 거래                            | `GET /api/auth/me`, `GET /api/complexes/favorites`, `GET /api/complexes/{complex_id}/transactions`, `GET /api/complexes/{complex_id}/monthly`, `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history` |
 | `/transactions`    | 실거래가 분석 (매매/전세/월세 통계·추이·목록)                        | `GET /api/complexes/{complex_id}/transactions`, `GET /api/complexes/{complex_id}/monthly`, `GET /api/complexes/{complex_id}/stats`, `GET /api/complexes/{complex_id}/areas`                      |
 | `/official-value`  | 공시가격 분석 (동/호별 연도 추이)                                    | `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history`, `GET`/`PUT /api/complexes/{complex_id}/official-price/preferred-unit`          |
-| `/integrated`      | 통합 가격 분석 (실거래가 + 공시가격 비교)                            | `GET /api/complexes/{complex_id}/monthly`, `GET /api/complexes/{complex_id}/transactions`, `GET /api/complexes/{complex_id}/areas`, `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history` |
 | `/admin`           | `/admin/dashboard`로 리다이렉트                                      | -                                                                                                                                                                                                |
 | `/admin/dashboard` | 관리자 대시보드 (수집 현황 요약)                                     | `GET /api/admin/datasets`, `GET /api/admin/external-apis`, `GET /api/admin/jobs`                                                                                                                 |
 | `/admin/status`    | 데이터 현황 (종류별 저장 건수/최신화 시각)                           | `GET /api/admin/datasets`                                                                                                                                                                        |
@@ -43,10 +42,6 @@
 ---
 
 ### `GET /api/auth/google/login`
-
-**프론트 연동**: `getGoogleLoginUrl()` → 로그인 버튼 클릭 시 호출
-
-Query: 없음 · Body: 없음
 
 Response `200`
 
@@ -116,8 +111,6 @@ Response `401` — 실패 시
 
 ### `GET /api/auth/me` `[인증]`
 
-**프론트 연동**: `getMe()` — 로그인 후 사용자 정보 조회
-
 Response `200`
 
 ```json
@@ -137,8 +130,6 @@ Response `200`
 ---
 
 ### `GET /api/complexes/search`
-
-**프론트 연동**: `searchComplexes(q, limit)` — 단지 검색 모달
 
 Query: `q` (string, 단지명 부분일치, 생략 시 전체) · `limit` (int, 기본 20)
 
@@ -192,8 +183,6 @@ Response `404`
 
 ### `GET /api/complexes/favorites` `[인증]`
 
-**프론트 연동**: `getFavorites()` — 즐겨찾기 목록/현재 분석 단지
-
 Response `200`
 
 ```json
@@ -207,8 +196,6 @@ Response `200`
 ---
 
 ### `POST /api/complexes/favorites` `[인증]`
-
-**프론트 연동**: `addFavorite(complexId)` — 검색 모달에서 단지 추가
 
 Body
 
@@ -238,15 +225,11 @@ Response `404`
 
 ### `DELETE /api/complexes/favorites/{complex_id}` `[인증]`
 
-**프론트 연동**: `removeFavorite(complexId)`
-
-Path: `complex_id` · Response `204`: 본문 없음
+Response `204`: 본문 없음
 
 ---
 
 ### `PATCH /api/session/active-complex` `[인증]`
-
-**프론트 연동**: `setActiveComplex(complexId)` — 사이드바에서 단지 전환 시
 
 Body
 
@@ -278,9 +261,13 @@ Response `404`
 
 ### `GET /api/complexes/{complex_id}/transactions`
 
-**프론트 연동**: `getTransactions(complexId, dealType, page, size)` — 대시보드 최근 거래, 실거래가 분석 테이블
+Query:
 
-Path: `complex_id` · Query: `deal_type` (기본 `매매`), `page` (기본 1), `size` (기본 20)
+- `deal_type` (기본 `매매`)
+- `area` (float, 전용면적 필터, 생략 시 전체)
+- `period` (`최근 3개월`|`최근 6개월`|`최근 1년`|`최근 3년`|`최근 5년`|`전체`, 기본 `전체`)
+- `sort` (`계약일 최신순`|`거래금액 높은순`|`전용면적순`, 기본 `계약일 최신순`)
+- `page` (기본 1), `size` (기본 20)
 
 Response `200`
 
@@ -298,19 +285,23 @@ Response `200`
     }
   ],
   "page": 1,
-  "size": 20
+  "size": 20,
+  "total": 47
 }
 ```
 
-`전세`는 `deposit`만, `월세`는 `deposit`+`rent`만, `매매`는 `amount`만 채워짐.
+`전세`는 `deposit`만, `월세`는 `deposit`+`rent`만, `매매`는 `amount`만 채워짐. `total`은 `size`로 자르기 전, 필터 적용 후의 전체 건수(페이지네이션용).
 
 ---
 
 ### `GET /api/complexes/{complex_id}/stats`
 
-**프론트 연동**: `getStats(complexId, dealType)` — 실거래가 분석 화면의 평균/중위/최고가 카드
+Query:
 
-Path: `complex_id` · Query: `deal_type` (기본 `매매`)
+- `deal_type` (기본 `매매`)
+- `area` (float, 전용면적 필터, 생략 시 전체)
+- `period` (`최근 3개월`|`최근 6개월`|`최근 1년`|`최근 3년`|`최근 5년`|`전체`, 기본 `전체`)
+- `metric` (`deposit`|`rent`, `deal_type=월세`일 때만 의미 있음 — 보증금/월세 중 어느 쪽을 집계할지)
 
 Response `200`
 
@@ -320,36 +311,35 @@ Response `200`
   "count": 12,
   "avg": 169750.0,
   "median": 170500.0,
-  "max": 172500
+  "max": 172500,
+  "min": 150000
 }
 ```
 
-PostgreSQL `AVG`/`PERCENTILE_CONT(0.5)`/`MAX`/`COUNT` 실시간 집계 (캐시 없음).
+PostgreSQL `AVG`/`PERCENTILE_CONT(0.5)`/`MAX`/`MIN`/`COUNT` 실시간 집계 (캐시 없음).
 
 ---
 
 ### `GET /api/complexes/{complex_id}/monthly`
 
-**프론트 연동**: `getMonthly(complexId, dealType)` — 가격 추이 차트, 거래량 차트
-
-Path: `complex_id` · Query: `deal_type` (기본 `매매`)
+Query: `deal_type`, `area`, `period`, `metric` — `/stats`와 동일
 
 Response `200`
 
 ```json
 {
   "dealType": "매매",
-  "points": [{ "month": "24.09", "avgAmount": 169750.0, "volume": 2 }]
+  "points": [
+    { "month": "24.09", "date": "2024-09-01", "avgAmount": 169750.0, "volume": 2, "max": 172500, "min": 166000 }
+  ]
 }
 ```
+
+`period`가 `최근 3개월`/`최근 6개월`이면 월별 대신 **주 단위**로 묶어서 반환한다(점이 너무 적어 보이지 않도록) — 이때 `month`은 `MM.DD`, `date`는 해당 주 시작일.
 
 ---
 
 ### `GET /api/complexes/{complex_id}/areas`
-
-**프론트 연동**: `getAreas(complexId)` — 실거래가 분석/통합 분석 화면의 전용면적 필터
-
-Path: `complex_id`
 
 Response `200`
 
@@ -362,10 +352,6 @@ Response `200`
 ---
 
 ### `GET /api/complexes/{complex_id}/official-price/units`
-
-**프론트 연동**: `getOfficialPriceUnits(complexId)` — 공시가격 분석 화면, 대시보드/통합분석 공시가격 카드 (동/호 선택 드롭다운)
-
-Path: `complex_id`
 
 Response `200`
 
@@ -382,9 +368,7 @@ DB에 저장하지 않고 브이월드 API를 그때그때 호출한다. 데이�
 
 ### `GET /api/complexes/{complex_id}/official-price/history`
 
-**프론트 연동**: `getOfficialPriceHistory(complexId, dong, ho)` — 위 드롭다운에서 동/호를 고른 뒤 연도별 추이
-
-Path: `complex_id` · Query: `dong`(동명), `ho`(호명) — 둘 다 필수
+Query: `dong`(동명), `ho`(호명) — 둘 다 필수
 
 Response `200`
 
@@ -402,9 +386,7 @@ Response `200`
 
 ### `GET`/`PUT /api/complexes/{complex_id}/official-price/preferred-unit` `[인증]`
 
-**프론트 연동**: `getPreferredUnit(complexId)` / `savePreferredUnit(complexId, dong, ho)` — 공시가격 분석 화면에 다시 들어와도 마지막으로 보던 동/호가 자동으로 선택되도록
-
-Path: `complex_id` · `PUT` Body: `{ "dongNm": "109", "hoNm": "1001" }` (둘 다 필수)
+`PUT` Body: `{ "dongNm": "109", "hoNm": "1001" }` (둘 다 필수)
 
 Response `200` (GET/PUT 공통)
 
@@ -425,8 +407,6 @@ Response `200` (GET/PUT 공통)
 ---
 
 ### `GET /api/admin/datasets`
-
-**프론트 연동**: `getDatasets()` — 관리자 대시보드 요약 카드, 데이터 현황 화면
 
 Response `200`
 
@@ -451,8 +431,6 @@ Response `200`
 ---
 
 ### `GET /api/admin/jobs`
-
-**프론트 연동**: `getJobs()` — 관리자 대시보드 최근 이력, 수집 이력 화면
 
 Query: `kind`, `state`, `page` (기본 1), `size` (기본 20) — 전부 선택
 
@@ -483,10 +461,6 @@ Response `200`
 
 ### `GET /api/admin/jobs/{job_id}`
 
-**프론트 연동**: `getJobDetail(jobId)` — 수집 이력 상세 모달
-
-Path: `job_id`
-
 Response `200`: 위 목록 항목 전체 필드 + `requestParams`, `errorTitle`, `errorDetail`, `rawResponse`(원본 응답 텍스트)
 
 Response `404`
@@ -499,11 +473,9 @@ Response `404`
 
 ### `POST /api/admin/collect/{kind}/call`
 
-**프론트 연동**: `collectCall(kind, params)` — 데이터 수집 화면의 "API 호출 및 데이터 검증" 버튼, 수집 이력 상세의 "같은 조건으로 재시도" 버튼
-
 외부 API를 실제 호출해 파싱/검증만 함. **DB는 변경하지 않음.**
 
-Path: `kind` · Body
+Body
 
 ```json
 {
@@ -546,8 +518,6 @@ Response `400` — 잘못된 `kind`
 
 ### `POST /api/admin/collect/apply`
 
-**프론트 연동**: `collectApply(jobId)` — 데이터 수집 화면의 "데이터베이스 반영" 확인 모달
-
 `call()`이 만든 job을 실제 DB에 반영 (재호출 없음 — call 시점 파싱 데이터 그대로 사용)
 
 Body
@@ -574,13 +544,11 @@ Response `409` — `state=previewed`가 아닌 job 재적용
 { "detail": { "code": "APPLY_FAILED", "message": "사람이 읽을 설명" } }
 ```
 
-**단지 매칭 규칙(매매/전월세/공시가격 공통)**: `(법정동코드 5자리 + 완전히 같은 단지명)`으로 `complexes`에 정확히 하나만 걸릴 때만 연결. 0개/2개 이상이면 `complex_id = NULL`로 원본 그대로 저장 (추측 연결 안 함).
+**단지 매칭 규칙(매매·전월세, `app/collection/matching.py`)**: 같은 시군구코드 안에서 ① 법정동+지번 주소가 일치하는 단지를 먼저 찾고, 정확히 하나만 걸리면 그걸로 연결한다. 주소로 못 찾으면(단지상세를 아직 수집하지 않아 `complexes.address`가 비어 있거나, 주소가 겹치는 경우) ② 공백과 "아파트"/"단지" 접미사를 지운 정규화 이름이 일치하는 단지로 한 번 더 시도한다. 둘 다 0개 또는 2개 이상 걸리면 `complex_id = NULL`로 원본 그대로 저장 (추측 연결 안 함). `official_price`는 이 매칭 대상이 아니다 — 위 4장 안내대로 이 파이프라인으로 아예 수집하지 않는다.
 
 ---
 
 ### `GET /api/admin/external-apis`
-
-**프론트 연동**: `getExternalApis()` — 관리자 대시보드 API 상태 카드, API 관리 화면
 
 Response `200`
 
@@ -605,11 +573,9 @@ Response `200`
 
 ### `POST /api/admin/external-apis/{kind}/test`
 
-**프론트 연동**: `testExternalApi(kind)` — API 관리 화면의 "API 연결 테스트" 버튼
-
 가벼운 파라미터로 실제 서비스 함수 1회 호출해 연결 확인 (job 기록 안 남김)
 
-Path: `kind` (`sale`|`rent`|`complex_list`|`complex_info`|`official_price`)
+`kind`: `sale`|`rent`|`complex_list`|`complex_info`|`official_price` 중 하나
 
 Response `200`
 
@@ -627,8 +593,6 @@ Response `400` — 알 수 없는 `kind`
 
 ### `GET /api/admin/profile`
 
-**프론트 연동**: `getAdminProfile()` — 관리자 헤더의 이름, 관리자 설정 화면의 프로필 카드
-
 Response `200`
 
 ```json
@@ -638,8 +602,6 @@ Response `200`
 ---
 
 ### `GET /api/admin/notification-settings`
-
-**프론트 연동**: `getNotificationSettings()` — 관리자 설정 화면의 알림 토글 초기값
 
 Response `200`
 
@@ -652,8 +614,6 @@ Response `200`
 ---
 
 ### `PATCH /api/admin/notification-settings`
-
-**프론트 연동**: `updateNotificationSettings(body)` — 알림 토글 클릭 시 즉시 저장
 
 Body / Response `200`
 
@@ -683,9 +643,9 @@ Body / Response `200`
 | 화면                                                      | 사용 API                                                                                                                                                                                         | 상태    |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | 로그인                                                    | `GET /api/auth/google/login`, `GET /api/auth/google/callback`(리다이렉트)                                                                                                                        | ✅ 연동 |
-| 대시보드 / 실거래가 분석 / 공시가격 분석 / 통합 가격 분석 | `GET /api/auth/me`, `GET·POST·DELETE /api/complexes/favorites`, `PATCH /api/session/active-complex`, `GET /api/complexes/search`, `GET /api/complexes/{id}/transactions,monthly,stats,areas`, `GET /api/complexes/{id}/official-price/units,history`, `GET·PUT /api/complexes/{id}/official-price/preferred-unit` | ✅ 연동 |
+| 대시보드 / 실거래가 분석 / 공시가격 분석 | `GET /api/auth/me`, `GET·POST·DELETE /api/complexes/favorites`, `PATCH /api/session/active-complex`, `GET /api/complexes/search`, `GET /api/complexes/{id}/transactions,monthly,stats,areas`, `GET /api/complexes/{id}/official-price/units,history`, `GET·PUT /api/complexes/{id}/official-price/preferred-unit` | ✅ 연동 |
 | 관리자 콘솔(`frontend/src/admin/`)                        | `GET·POST·PATCH /api/admin/*` (4장), `frontend/src/admin/api/adminApi.ts`로 래핑                                                                                                                 | ✅ 연동 |
 
-**의도적으로 여전히 mock인 값**: 시장 인사이트 패널, 실거래가 화면의 `changePct`(공시가격 `changePct`는 실제 계산값), 가격 차트의 월세 환산가(`monthlyConverted`), 통합분석의 "월세 분리 분석" 카드 — 비교/산정 기준이 확정되지 않아 임의로 구현하지 않았습니다. (관심 전용면적 프리셋은 더 이상 mock이 아님 — `GET /api/complexes/{id}/areas`가 실거래에 실제 존재하는 전용면적을 반환하는 것으로 대체됨. `frontend/src/data/mock.ts`의 `complex.areas`는 더 이상 쓰이지 않는 죽은 코드.)
+**의도적으로 여전히 mock인 값**: 시장 인사이트 패널, 실거래가 화면의 `changePct`(공시가격 `changePct`는 실제 계산값), 가격 차트의 월세 환산가(`monthlyConverted`) — 비교/산정 기준이 확정되지 않아 임의로 구현하지 않았습니다. (통합 가격 분석 탭은 고유 기능이 거의 없고 상당 부분이 mock이라 삭제함 — 유일하게 쓸모 있던 "전세가율"은 실거래가 분석 탭의 전세 메트릭 카드로 옮김.) (관심 전용면적 프리셋은 더 이상 mock이 아님 — `GET /api/complexes/{id}/areas`가 실거래에 실제 존재하는 전용면적을 반환하는 것으로 대체됨. `frontend/src/data/mock.ts`의 `complex.areas`는 더 이상 쓰이지 않는 죽은 코드.)
 
 **관리자 콘솔에서 뺀 것(백엔드에 대응 기능이 없어서)**: 자동 수집 스케줄러 토글/주기 설정, "지금 실행"(스케줄 실행), API 일일 한도 사용률(`quotaUsedPct`), 30일 가동률 — 실제 스케줄러나 한도 조회 API가 없어서, 켜져 있는 것처럼 보이는 가짜 UI를 만들지 않고 화면에서 제거했습니다. "데이터 수집" 화면에서 수동으로 `call`→`apply`를 실행하는 것이 현재 유일한 수집 경로입니다.

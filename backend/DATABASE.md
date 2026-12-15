@@ -68,15 +68,11 @@ erDiagram
     }
 ```
 
-**단지 매칭 규칙**: 매매·전월세·공시가격 전부 공식 API가 `kaptCode`를 안 줘서, 수집 시점엔 `complex_id`가 비어 있는 채로 원본을 먼저 그대로 적재한다. 이후 "법정동코드 5자리 + 완전히 같은 이름"으로 `complexes`를 찾아, **정확히 하나만** 걸릴 때만 `complex_id`를 채운다 — 0개(이름 표기 차이 등)나 2개 이상(동명 단지) 걸리면 불확실하다고 보고 `NULL`로 남긴다. 그래서 세 테이블의 `complex_id`는 전부 nullable이고, 수집은 매칭 실패와 무관하게 항상 성공한다.
-
-`official_prices`는 예외적으로 사용자 화면이 직접 읽지 않는다 — 관리자 수집 이력용으로만 쓰이고, 사용자 공시가격 조회는 브이월드를 그때그때 호출한다(해당 테이블 설명 참고).
-
 ---
 
 ## `complexes`
 
-단지 마스터. `AptListService4`(단지 목록) + `AptBasisInfoServiceV5`(기본/상세 정보) 수집 결과로 채워진다. PK가 공식 API의 `kaptCode`라서, 그걸 안 주는 매매/전월세 실거래는 이름+법정동 일치로만 여기에 연결된다(위 "테이블 관계"의 단지 매칭 규칙 참고).
+단지 마스터. `AptListService4`(단지 목록) + `AptBasisInfoServiceV5`(기본/상세 정보) 수집 결과로 채워진다. PK가 공식 API의 `kaptCode`라서, 그걸 안 주는 매매/전월세 실거래는 주소 우선·이름 폴백 매칭으로만 여기에 연결된다(매칭 규칙은 `API_SPEC.md` 4장 참고).
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -213,9 +209,3 @@ Google OAuth 사용자.
 | `failure` | `boolean` NOT NULL, default `true` | |
 | `complete` | `boolean` NOT NULL, default `true` | |
 | `weekly` | `boolean` NOT NULL, default `false` | |
-
----
-
-## 만들지 않은 것
-
-사전 분석(`IMPLEMENTATION_PLAN.md` 5번 섹션)에서 제안했던 `dataset_settings`(데이터셋별 자동 수집 토글/주기 저장용)는 실제 스케줄러를 붙이지 않기로 해서 만들지 않았다. "데이터 수집" 화면에서 수동으로 `call`→`apply`를 실행하는 것이 현재 유일한 수집 경로다.
