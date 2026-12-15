@@ -7,6 +7,17 @@ import { formatCount, formatDateTime, formatDuration } from '../format'
 import { JOB_KIND_META } from '../meta'
 import type { JobDetail } from '../types'
 
+// 원본 응답은 JSON(단지목록/상세) 또는 XML(매매/전세)로 온다. JSON이면 들여쓰기를 살려 보여주고,
+// 파싱이 안 되면(XML이거나 여러 페이지를 합친 배열 등) 원문을 그대로 보여준다.
+function formatRawResponse(raw: string | null | undefined): string {
+  if (!raw) return '(응답 본문 없음)'
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+}
+
 export function HistoryDetailModal({
   id,
   close,
@@ -119,8 +130,8 @@ export function HistoryDetailModal({
               <span>원본 응답 미리보기</span>
               <b className="font-normal text-[#586476]">raw</b>
             </div>
-            <pre className="mx-[18px] max-h-[254px] overflow-auto rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
-              <code>{job.rawResponse ?? '(응답 본문 없음)'}</code>
+            <pre className="mx-[18px] max-h-[254px] overflow-auto whitespace-pre rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
+              <code>{formatRawResponse(job.rawResponse)}</code>
             </pre>
             {retryResult && <p className="mx-[18px] mt-2.5 text-[11px] text-[#8b96a7]">{retryResult}</p>}
             <div className="m-[18px] flex justify-end gap-1.5">
