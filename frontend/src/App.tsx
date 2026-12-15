@@ -6,7 +6,6 @@ import { AuthCallbackPage } from "./pages/AuthCallbackPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
 import { OfficialValuePage } from "./pages/OfficialValuePage";
-import { IntegratedPage } from "./pages/IntegratedPage";
 import { AdminDashboardPage } from "./admin/pages/AdminDashboardPage";
 import { DataStatusPage } from "./admin/pages/DataStatusPage";
 import { CollectionPage } from "./admin/pages/CollectionPage";
@@ -46,14 +45,6 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <OfficialValuePage />
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/integrated"
-        element={
-          <RequireAuth>
-            <IntegratedPage />
           </RequireAuth>
         }
       />

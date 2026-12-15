@@ -1,25 +1,10 @@
-import type { DealType, MonthlyPricePoint } from '../types'
+import type { DealType } from '../types'
 
 export const complex = {
   region: '서울 · 송파구 · 아파트',
   areas: ['59㎡', '74㎡', '84㎡', '114㎡'],
   selectedArea: '84㎡',
 }
-
-export const monthlyPrices: MonthlyPricePoint[] = [
-  { month: '24.04', sale: 150000, jeonse: 85000, monthlyDeposit: 88000 },
-  { month: '24.05', sale: 152000, jeonse: 85500, monthlyDeposit: 92000 },
-  { month: '24.06', sale: 155000, jeonse: 86000, monthlyDeposit: 98000 },
-  { month: '24.07', sale: 153000, jeonse: 86200, monthlyDeposit: 104000 },
-  { month: '24.08', sale: 158000, jeonse: 86500, monthlyDeposit: 112000 },
-  { month: '24.09', sale: 157000, jeonse: 87000, monthlyDeposit: 118000 },
-  { month: '24.10', sale: 161000, jeonse: 87500, monthlyDeposit: 121000 },
-  { month: '24.11', sale: 159500, jeonse: 88000, monthlyDeposit: 119000 },
-  { month: '24.12', sale: 163000, jeonse: 88300, monthlyDeposit: 124000 },
-  { month: '25.01', sale: 166000, jeonse: 88800, monthlyDeposit: 128000 },
-  { month: '25.02', sale: 169000, jeonse: 89000, monthlyDeposit: 131000 },
-  { month: '25.03', sale: 172500, jeonse: 89500, monthlyDeposit: 132000 },
-]
 
 export const SERIES: Record<DealType, { label: string; color: string }> = {
   매매: { label: '매매', color: '#60A5FA' },
