@@ -35,12 +35,23 @@ export function MetricCard({ label, value, change, meta, meta2, dot, gradient }:
   )
 }
 
-export function SimpleMetric({ label, value, change }: { label: string; value: string; change?: string | null }) {
+export function SimpleMetric({
+  label,
+  value,
+  change,
+  meta,
+}: {
+  label: string
+  value: string
+  change?: string | null
+  meta?: string | null
+}) {
   return (
     <div className="flex flex-col items-start rounded-lg border border-border-1 bg-surface-2 px-4 py-3.5">
       <span className="text-[11px] text-text-secondary">{label}</span>
       <p className="pt-2.5 text-[20px] font-semibold text-text-primary">{value}</p>
       {change && <span className="pt-1.5 text-[11px] font-bold text-accent-red">{change}</span>}
+      {meta && <span className="pt-1.5 text-[11px] font-semibold text-accent-teal">{meta}</span>}
     </div>
   )
 }

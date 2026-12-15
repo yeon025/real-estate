@@ -72,6 +72,7 @@ export function TransactionsPage() {
   const [sort, setSort] = useState('계약일 최신순')
 
   const [stats, setStats] = useState<ApiStats | null>(null)
+  const [saleStatsForRatio, setSaleStatsForRatio] = useState<ApiStats | null>(null)
   const [trendData, setTrendData] = useState<TrendPoint[]>([])
   const [depositStats, setDepositStats] = useState<ApiStats | null>(null)
   const [depositTrendData, setDepositTrendData] = useState<TrendPoint[]>([])
@@ -120,6 +121,25 @@ export function TransactionsPage() {
         )
       },
     )
+
+    return () => {
+      cancelled = true
+    }
+  }, [selected?.id, dealType, filters])
+
+  // 전세가율(전세 탭 전용 지표)은 매매와 전세를 동시에 봐야 하는 값이라, 전세 탭일 때만
+  // 같은 필터로 매매 평균가를 따로 받아둔다.
+  useEffect(() => {
+    if (!selected || dealType !== '전세') {
+      setSaleStatsForRatio(null)
+      return
+    }
+    let cancelled = false
+
+    getStats(selected.id, '매매', filters).then((statsRes) => {
+      if (cancelled) return
+      setSaleStatsForRatio(statsRes)
+    })
 
     return () => {
       cancelled = true
@@ -222,6 +242,13 @@ export function TransactionsPage() {
 
   if (!selected) return null
 
+  const jeonseRatio =
+    dealType === '전세' && stats?.avg && saleStatsForRatio?.avg
+      ? `${((stats.avg / saleStatsForRatio.avg) * 100).toFixed(1)}%`
+      : null
+  const metrics = buildMetrics(METRIC_LABELS[dealType], formatWon, stats)
+  if (dealType === '전세') metrics[0] = { ...metrics[0], meta: `전세가율 ${jeonseRatio ?? '-'}` }
+
   return (
     <AppShell>
       <div className="flex items-end justify-between pb-2 pt-1">
@@ -287,7 +314,7 @@ export function TransactionsPage() {
       ) : (
         <>
           <div className="grid grid-cols-5 gap-2.5 pt-3">
-            {buildMetrics(METRIC_LABELS[dealType], formatWon, period, stats).map((m) => (
+            {metrics.map((m) => (
               <SimpleMetric key={m.label} {...m} />
             ))}
           </div>
