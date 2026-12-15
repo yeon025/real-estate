@@ -37,6 +37,7 @@ export interface ApiComplex {
   builtDate: string | null
   sigunguCode: string | null
   bjdCode: string | null
+  saleType: string | null
 }
 
 export interface ApiTransaction {

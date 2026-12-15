@@ -109,10 +109,9 @@ async def test_rents(lawd_cd: str = "11680", deal_ymd: str = "202409", page_no: 
 
 
 @app.get("/api/test/apartment-info")
-async def test_apartment_info(kapt_code: str = "A10027875", detail: bool = False) -> dict:
-    """국토교통부 공동주택 기본 정보제공 서비스 (AptBasisInfoServiceV5).
-    detail=False 면 기본 정보조회, detail=True 면 상세 정보조회."""
-    return await apartment_info_service.get_apartment_info(kapt_code, detail)
+async def test_apartment_info(kapt_code: str = "A10027875") -> dict:
+    """국토교통부 공동주택 기본 정보제공 서비스 (AptBasisInfoServiceV5, 기본 정보조회)."""
+    return await apartment_info_service.get_apartment_info(kapt_code)
 
 
 @app.get("/api/test/official-prices")

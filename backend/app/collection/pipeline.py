@@ -76,13 +76,13 @@ async def _fetch_complex_list_page(sigungu_code: str, page_no: int, num_of_rows:
     return None, None
 
 
-async def _fetch_complex_info_retry(kapt_code: str, detail: bool) -> dict:
+async def _fetch_complex_info_retry(kapt_code: str) -> dict:
     """item이 없으면 재시도한다. 실제로 확인된 바로는, 존재하는 kaptCode에도 레이트리밋 등으로
     OpenAPI_ServiceResponse 오류 봉투(예: HTTP_ERROR)가 자주 섞여 오므로, 그 오류 봉투도
     "진짜 오류"로 단정하지 않고 동일하게 재시도 대상으로 둔다. 끝까지 실패하면 마지막 응답을 그대로 반환한다."""
     last = None
     for attempt in range(PAGE_RETRY_ATTEMPTS):
-        last = await apartment_info_service.get_apartment_info(kapt_code, detail)
+        last = await apartment_info_service.get_apartment_info(kapt_code)
         json_body = last.get("json") or {}
         if (json_body.get("response") or {}).get("body", {}).get("item"):
             return last
@@ -131,7 +131,7 @@ async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수�
             params["sigungu_code"], params.get("page_no", 1), params.get("num_of_rows", 100)
         )
     else:  # complex_info
-        result = await _fetch_complex_info_retry(params["kapt_code"], params.get("detail", False))
+        result = await _fetch_complex_info_retry(params["kapt_code"])
 
     duration_ms = int((time.monotonic() - started) * 1000)
     responded_at = datetime.now(timezone.utc)
@@ -320,7 +320,7 @@ async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수�
         if not item:
             fail_reasons.append(f"kaptCode={params.get('kapt_code')}: 조회 결과가 없습니다 (단지가 존재하지 않거나 서비스에 등록되지 않음)")
         else:
-            normalized, reason = normalize_complex_info(item, detail=params.get("detail", False))
+            normalized, reason = normalize_complex_info(item)
             if normalized is None:
                 fail_reasons.append(reason or "알 수 없는 오류")
             else:
@@ -441,7 +441,6 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
     else:  # complex_info
         for item in items:
             existing = await db.get(Complex, item["kapt_code"])
-            detail = job.request_params.get("detail", False)
             built_date = date.fromisoformat(item["built_date"]) if item.get("built_date") else None
             if existing is None:
                 new_row = Complex(
@@ -451,24 +450,22 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
                     road_address=item.get("road_address"),
                     households=item.get("households"),
                     built_date=built_date,
+                    sale_type=item.get("sale_type"),
                     bjd_code=item.get("bjd_code"),
                     sigungu_code=item.get("sigungu_code"),
-                    raw_detail=item if detail else None,
-                    raw_basic=item if not detail else None,
+                    raw_basic=item,
                     collected_at=datetime.now(timezone.utc),
                 )
                 db.add(new_row)
                 inserted += 1
             else:
-                if detail:
-                    existing.raw_detail = item
-                else:
-                    existing.name = item.get("name") or existing.name
-                    existing.address = item.get("address") or existing.address
-                    existing.road_address = item.get("road_address") or existing.road_address
-                    existing.households = item.get("households") or existing.households
-                    existing.built_date = built_date or existing.built_date
-                    existing.raw_basic = item
+                existing.name = item.get("name") or existing.name
+                existing.address = item.get("address") or existing.address
+                existing.road_address = item.get("road_address") or existing.road_address
+                existing.households = item.get("households") or existing.households
+                existing.built_date = built_date or existing.built_date
+                existing.sale_type = item.get("sale_type") or existing.sale_type
+                existing.raw_basic = item
                 existing.collected_at = datetime.now(timezone.utc)
                 updated += 1
 

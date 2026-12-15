@@ -14,6 +14,7 @@ export interface Apartment {
   dong: string
   units: string
   built: string
+  saleType: string | null
 }
 
 function toApartment(c: ApiComplex): Apartment {
@@ -23,6 +24,7 @@ function toApartment(c: ApiComplex): Apartment {
     dong: c.address ?? c.roadAddress ?? '',
     units: c.households != null ? `${c.households.toLocaleString()}세대` : '-',
     built: c.builtDate ? c.builtDate.slice(0, 4) : '-',
+    saleType: c.saleType,
   }
 }
 

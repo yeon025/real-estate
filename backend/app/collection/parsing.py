@@ -172,28 +172,24 @@ def _strip_name_suffix(address: str | None, name: str | None) -> str | None:
     return address
 
 
-def normalize_complex_info(raw: dict, *, detail: bool) -> tuple[dict | None, str | None]:
-    """AptBasisInfoServiceV5(JSON) item -> complexes row 후보.
-    detail=False(getAphusBassInfoV5)면 주소/세대수 등 기본 컬럼까지 채우고,
-    detail=True(getAphusDtlInfoV5)면 kaptCode만 확인하고 나머지는 raw_detail에만 보관한다."""
+def normalize_complex_info(raw: dict) -> tuple[dict | None, str | None]:
+    """AptBasisInfoServiceV5(getAphusBassInfoV5, JSON) item -> complexes row 후보."""
     if not raw.get("kaptCode"):
         context = raw.get("kaptName") or "식별 불가"
         return None, f"{context}: 필수 항목 없음 - kaptCode"
 
-    if not detail:
-        name = raw.get("kaptName") or raw["kaptCode"]
-        return {
-            "kapt_code": raw["kaptCode"],
-            "name": name,
-            "address": _strip_name_suffix(raw.get("kaptAddr") or None, name),
-            "road_address": _strip_name_suffix(raw.get("doroJuso") or None, name),
-            "households": _parse_int(raw.get("kaptdaCnt")),
-            "built_date": _parse_date(raw.get("kaptUsedate")),
-            "bjd_code": raw.get("bjdCode") or None,
-            "sigungu_code": (raw["bjdCode"][:5] if raw.get("bjdCode") and len(raw["bjdCode"]) >= 5 else None),
-        }, None
-
-    return {"kapt_code": raw["kaptCode"]}, None
+    name = raw.get("kaptName") or raw["kaptCode"]
+    return {
+        "kapt_code": raw["kaptCode"],
+        "name": name,
+        "address": _strip_name_suffix(raw.get("kaptAddr") or None, name),
+        "road_address": _strip_name_suffix(raw.get("doroJuso") or None, name),
+        "households": _parse_int(raw.get("kaptdaCnt")),
+        "built_date": _parse_date(raw.get("kaptUsedate")),
+        "sale_type": raw.get("codeSaleNm") or None,
+        "bjd_code": raw.get("bjdCode") or None,
+        "sigungu_code": (raw["bjdCode"][:5] if raw.get("bjdCode") and len(raw["bjdCode"]) >= 5 else None),
+    }, None
 
 
 def normalize_official_price_item(raw: dict) -> tuple[dict | None, str | None]:

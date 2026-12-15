@@ -74,6 +74,7 @@ def _complex_out(c: Complex) -> dict:
         "builtDate": c.built_date.isoformat() if c.built_date else None,
         "sigunguCode": c.sigungu_code,
         "bjdCode": c.bjd_code,
+        "saleType": c.sale_type,
     }
 
 

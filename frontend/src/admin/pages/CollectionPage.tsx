@@ -48,6 +48,7 @@ interface BatchItem extends BatchJobSpec {
 }
 interface BatchState {
   title: string;
+  kind: LaunchableKind;
   items: BatchItem[];
 }
 
@@ -170,7 +171,6 @@ function buildComplexListJobs(sigunguValue: string): {
 async function buildComplexInfoJobs(
   regionValue: string,
   kaptValue: string,
-  detail: boolean,
 ): Promise<{ jobs: BatchJobSpec[]; title: string }> {
   if (kaptValue !== "ALL") {
     return {
@@ -178,7 +178,7 @@ async function buildComplexInfoJobs(
         {
           key: kaptValue,
           label: kaptValue,
-          params: { kapt_code: kaptValue, detail },
+          params: { kapt_code: kaptValue },
         },
       ],
       title: "",
@@ -196,7 +196,7 @@ async function buildComplexInfoJobs(
   const jobs: BatchJobSpec[] = res.items.map((c) => ({
     key: c.id,
     label: c.name,
-    params: { kapt_code: c.id, detail },
+    params: { kapt_code: c.id },
   }));
   const title = isAll
     ? `${REGION_SIDO.find((s) => s.code === regionValue.slice(4))?.name ?? ""} 전체 단지`
@@ -263,12 +263,6 @@ const FIELDS: Record<LaunchableKind, Field[]> = {
       defaultValue: "11680",
     },
     { key: "kapt_code", label: "단지", type: "complex", defaultValue: "ALL" },
-    {
-      key: "detail",
-      label: "상세 정보 조회",
-      type: "checkbox",
-      defaultValue: false,
-    },
   ],
 };
 
@@ -501,6 +495,7 @@ export function CollectionPage() {
     batchStopRef.current = false;
     setBatchState({
       title,
+      kind,
       items: jobs.map((j) => ({ ...j, state: "pending" })),
     });
     setLoading(true);
@@ -672,7 +667,6 @@ export function CollectionPage() {
         const { jobs, title } = await buildComplexInfoJobs(
           String(values.region_scope ?? ""),
           String(values.kapt_code ?? "ALL"),
-          Boolean(values.detail),
         );
         if (jobs.length === 0) {
           setBatchError(
@@ -895,6 +889,7 @@ export function CollectionPage() {
           />
         ) : (
           <CollectionResult
+            kind={tab}
             loading={loading}
             result={result}
             applied={applied}
@@ -1040,7 +1035,9 @@ function BatchResult({
                 )}
                 {it.state === "success" && (
                   <span className="shrink-0 text-[#34d399]">
-                    신규 {it.added ?? 0} · 수정 {it.updated ?? 0}
+                    {batchState.kind === "complex_info"
+                      ? `단지 등록 ${it.added ?? 0} · 정보 반영 ${it.updated ?? 0}`
+                      : `신규 ${it.added ?? 0} · 수정 ${it.updated ?? 0}`}
                   </span>
                 )}
                 {it.state === "failed" && (
@@ -1073,6 +1070,7 @@ function BatchResult({
 }
 
 function CollectionResult({
+  kind,
   loading,
   result,
   applied,
@@ -1081,6 +1079,7 @@ function CollectionResult({
   setJsonOpen,
   onApply,
 }: {
+  kind: LaunchableKind;
   loading: boolean;
   result: CollectCallResponse | null;
   applied: CollectApplyResponse | null;
@@ -1172,7 +1171,9 @@ function CollectionResult({
                       데이터베이스 반영 완료
                     </strong>
                     <span className="mt-1 block text-[10px] text-[#6ea99a]">
-                      신규 {applied.addedCount.toLocaleString()}건 · 수정{" "}
+                      {kind === "complex_info" ? "단지 등록" : "신규"}{" "}
+                      {applied.addedCount.toLocaleString()}건 ·{" "}
+                      {kind === "complex_info" ? "정보 반영" : "수정"}{" "}
                       {applied.updatedCount.toLocaleString()}건 · 실패{" "}
                       {applied.failedCount.toLocaleString()}건
                     </span>

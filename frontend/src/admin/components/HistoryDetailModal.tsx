@@ -113,7 +113,9 @@ export function HistoryDetailModal({
               <div className="bg-surface-2 p-[14px]">
                 <span className="block text-[10px] text-[#626e81]">DB 반영 결과</span>
                 <strong className="mt-1 block text-[11px] font-medium text-[#abb5c3]">
-                  신규 {formatCount(job.addedCount)} · 수정 {formatCount(job.updatedCount)} · 실패 {formatCount(job.failedCount)}
+                  {job.kind === "complex_info"
+                    ? `단지 등록 ${formatCount(job.addedCount)} · 정보 반영 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`
+                    : `신규 ${formatCount(job.addedCount)} · 수정 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`}
                 </strong>
               </div>
             </div>

@@ -236,7 +236,7 @@ async def test_external_api(kind: str) -> dict:
     elif kind == "complex_list":
         result = await complex_service.get_apartment_complexes("11680", 1, 1)
     elif kind == "complex_info":
-        result = await apartment_info_service.get_apartment_info("A10027875", False)
+        result = await apartment_info_service.get_apartment_info("A10027875")
     elif kind == "official_price":
         result = await official_price_service.get_official_price(pnu="1165010100104240028")
     else:

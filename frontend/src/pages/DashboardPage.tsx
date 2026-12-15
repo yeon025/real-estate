@@ -33,12 +33,15 @@ function toDisplayTransaction(tx: ApiTransaction): Transaction {
   }
 }
 
-function buildSummaryCard(label: string, dot: string, kind: DealType, tx: ApiTransaction | undefined) {
-  if (!tx) return { label, value: '데이터 없음', meta: '수집된 실거래가 없음', dot }
+function buildSummaryCard(label: string, dot: string, kind: DealType, tx: ApiTransaction | undefined, saleType: string | null) {
+  if (!tx) {
+    const meta = kind === '매매' && saleType === '임대' ? '임대 전용 단지라 매매 거래가 없음' : '수집된 실거래가 없음'
+    return { label, value: '데이터 없음', meta, dot }
+  }
   const dateFloor = `${formatDate(tx.date)} · ${formatFloor(tx.floor)}`
   if (kind === '매매') return { label, value: formatWon(tx.amount), meta: dateFloor, dot }
   if (kind === '전세') return { label, value: formatWon(tx.deposit), meta: dateFloor, dot }
-  return { label, value: `${formatWon(tx.deposit)} / ${tx.rent ?? 0}만`, meta: '보증금 / 월세', meta2: dateFloor, dot }
+  return { label, value: `${formatWon(tx.deposit)} / ${tx.rent ?? 0}만`, meta: dateFloor, dot }
 }
 
 function buildOfficialCard(unitHistory: ApiOfficialPriceHistoryPoint[]) {
@@ -116,9 +119,9 @@ export function DashboardPage() {
         setOfficialChartData(unitHistory.slice(-6).map((h) => ({ year: h.year, value: h.value, display: formatWon(h.value) })))
 
         setSummary([
-          buildSummaryCard('최근 매매 실거래가', 'bg-accent-blue', '매매', sale.items[0]),
-          buildSummaryCard('최근 전세 보증금', 'bg-accent-teal', '전세', jeonse.items[0]),
-          buildSummaryCard('최근 월세', 'bg-accent-amber', '월세', monthly.items[0]),
+          buildSummaryCard('최근 매매 실거래가', 'bg-accent-blue', '매매', sale.items[0], selected.saleType),
+          buildSummaryCard('최근 전세 보증금', 'bg-accent-teal', '전세', jeonse.items[0], selected.saleType),
+          buildSummaryCard('최근 보증금/월세', 'bg-accent-amber', '월세', monthly.items[0], selected.saleType),
         ])
 
         setPriceChartData(buildPriceChartData(monthlySale.points, monthlyJeonse.points, monthlyMonthlyDeposit.points))

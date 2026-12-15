@@ -26,6 +26,7 @@ erDiagram
         varchar bjd_code
         integer households
         date built_date
+        varchar sale_type
     }
     SALE_TRANSACTIONS {
         bigint id PK
@@ -84,8 +85,8 @@ erDiagram
 | `road_address` | `varchar(300)` | `doroJuso` |
 | `households` | `integer` | `kaptdaCnt` |
 | `built_date` | `date` | `kaptUsedate` 파싱 |
-| `raw_basic` | `json` | `getAphusBassInfoV5` 원본 |
-| `raw_detail` | `json` | `getAphusDtlInfoV5` 원본 |
+| `sale_type` | `varchar(20)` | `codeSaleNm`("분양"/"임대" 등) — 매매 실거래가 0건인 단지가 매칭 실패인지 애초에 분양 시장이 없는 임대 단지인지 구분하는 용도 |
+| `raw_basic` | `json` | `getAphusBassInfoV5` 원본(정규화된 필드만) |
 | `collected_at` | `timestamptz` | |
 | `updated_at` | `timestamptz` NOT NULL, default `now()` | |
 

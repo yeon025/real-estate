@@ -23,7 +23,7 @@ class Base(DeclarativeBase):
 
 
 class Complex(Base):
-    """AptListService4(단지 목록) + AptBasisInfoServiceV5(기본/상세 정보) 수집 결과.
+    """AptListService4(단지 목록) + AptBasisInfoServiceV5(기본 정보) 수집 결과.
     kaptCode가 PK다. 매매/전월세 실거래는 이름+법정동 일치로만 여기에 연결된다(아래 매칭 로직 참고)."""
 
     __tablename__ = "complexes"
@@ -36,8 +36,8 @@ class Complex(Base):
     road_address: Mapped[str | None] = mapped_column(String(300))
     households: Mapped[int | None] = mapped_column(Integer)
     built_date: Mapped[date | None] = mapped_column(Date)
+    sale_type: Mapped[str | None] = mapped_column(String(20))
     raw_basic: Mapped[dict | None] = mapped_column(JSON)
-    raw_detail: Mapped[dict | None] = mapped_column(JSON)
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

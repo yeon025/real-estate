@@ -128,10 +128,22 @@ export function HistoryTable({
                   </span>
                 </td>
                 <td className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#8b96a7]">{formatCount(job.requestedCount)}</td>
-                <td className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#34d399]">
+                <td
+                  className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#34d399]"
+                  title={job.kind === 'complex_info' ? '단지목록에 없던 새 단지를 등록한 건수' : undefined}
+                >
                   {job.addedCount != null ? `+${job.addedCount.toLocaleString()}` : '-'}
                 </td>
-                <td className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#8b96a7]">{formatCount(job.updatedCount)}</td>
+                <td
+                  className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#8b96a7]"
+                  title={
+                    job.kind === 'complex_info'
+                      ? '단지목록에 이미 있던 단지에 주소·세대수 등 상세정보를 채우거나 갱신한 건수 (이 단지정보를 처음 조회한 경우도 포함됨)'
+                      : undefined
+                  }
+                >
+                  {formatCount(job.updatedCount)}
+                </td>
                 {!compact && (
                   <td className={clsx('h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px]', job.failedCount ? 'text-accent-red' : 'text-[#8b96a7]')}>
                     {formatCount(job.failedCount)}

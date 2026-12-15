@@ -86,7 +86,7 @@ def test_normalize_complex_info_basic():
         "kaptUsedate": "20150806",
         "bjdCode": "2638010100",
     }
-    normalized, reason = normalize_complex_info(raw, detail=False)
+    normalized, reason = normalize_complex_info(raw)
     assert reason is None
     assert normalized["households"] == 182
     assert normalized["built_date"] == "2015-08-06"
