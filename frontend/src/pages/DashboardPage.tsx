@@ -5,7 +5,6 @@ import { PriceLineChart } from '../components/charts/PriceLineChart'
 import { VolumeBarChart } from '../components/charts/VolumeBarChart'
 import { OfficialValueBarChart } from '../components/charts/OfficialValueBarChart'
 import { TransactionTable } from '../components/ui/TransactionTable'
-import { MarketSignalCard } from '../components/MarketSignalCard'
 import { useApartment } from '../context/ApartmentContext'
 import { getMonthly, getOfficialPriceHistory, getOfficialPriceUnits, getTransactions } from '../api/endpoints'
 import { formatArea, formatDate, formatFloor, formatWon } from '../utils/format'
@@ -169,9 +168,8 @@ export function DashboardPage() {
         <MetricCard {...officialCard} />
       </div>
 
-      <div className="grid grid-cols-[1fr_280px] gap-2.5 pt-2.5">
+      <div className="pt-2.5">
         <PriceLineChart title="가격 추이" data={priceChartData} range={range} onRangeChange={setRange} />
-        <MarketSignalCard />
       </div>
 
       <div className="grid grid-cols-[1fr_280px] gap-2.5 pt-2.5">
