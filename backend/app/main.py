@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.logging_config import build_logged_path, configure_logging, reset_request_id, set_request_id
-from app.routers import admin, auth, complexes
+from app.routers import admin, analysis, auth, complexes
 from app.services import (
     apartment_info_service,
     apartment_rent_service,
@@ -83,6 +83,7 @@ async def log_requests(request: Request, call_next):
 app.include_router(auth.router)
 app.include_router(complexes.router)
 app.include_router(admin.router)
+app.include_router(analysis.router)
 
 
 @app.get("/")
