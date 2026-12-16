@@ -71,7 +71,9 @@ Response `503` — `GOOGLE_CLIENT_ID` 미설정
 
 Query: `code` (string, 구글이 부여), `state` (string)
 
-Response `307` → 성공 시 `{FRONTEND_URL}/#/auth/callback?token={JWT}`로 리다이렉트, 실패 시 `{FRONTEND_URL}/#/login?error=google_auth_failed`로 리다이렉트 (프론트의 `AuthCallbackPage`가 `token` 쿼리를 받아 저장)
+Response `307` — 성공 시 `{FRONTEND_URL}/#/auth/callback?token={JWT}`로 리다이렉트 (프론트의 `AuthCallbackPage`가 `token` 쿼리를 받아 저장)
+
+Response `307` — 실패 시 `{FRONTEND_URL}/#/login?error=google_auth_failed`로 리다이렉트
 
 ---
 
@@ -382,25 +384,50 @@ Response `200`
 
 ---
 
-### `GET`/`PUT /api/complexes/{complex_id}/official-price/preferred-unit` `[인증]`
+### `GET /api/complexes/{complex_id}/official-price/preferred-unit` `[인증]`
 
-`PUT` Body: `{ "dongNm": "109", "hoNm": "1001" }` (둘 다 필수)
-
-Response `200` (GET/PUT 공통)
+Response `200`
 
 ```json
 { "dongNm": "109", "hoNm": "1001" }
 ```
 
-즐겨찾기(`user_favorite_complexes`)에 추가한 단지에 한해서만 저장 가능 — 즐겨찾기하지 않은 단지에 `PUT`하면 `404 COMPLEX_NOT_FAVORITED`. `GET`은 저장한 적 없으면 `dongNm`/`hoNm` 둘 다 `null`.
+저장한 적 없으면 `dongNm`/`hoNm` 둘 다 `null`.
+
+---
+
+### `PUT /api/complexes/{complex_id}/official-price/preferred-unit` `[인증]`
+
+Body (둘 다 필수)
+
+```json
+{ "dongNm": "109", "hoNm": "1001" }
+```
+
+Response `200`
+
+```json
+{ "dongNm": "109", "hoNm": "1001" }
+```
+
+즐겨찾기(`user_favorite_complexes`)에 추가한 단지에 한해서만 저장 가능.
+
+Response `404` — 즐겨찾기하지 않은 단지에 호출한 경우
+
+```json
+{ "detail": { "code": "COMPLEX_NOT_FAVORITED", "message": "사람이 읽을 설명" } }
+```
 
 ---
 
 ## 4. 관리자 — 데이터 수집 `[관리자]`
 
-전부 `/api/admin` 하위, `role=admin` 필요. `/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`는 `sale` · `rent` · `complex_list` · `complex_info` · `rematch` 5개뿐이다. `official_price`(공시가격)는 더 이상 이 파이프라인으로 수집하지 않는다 — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌었고(3장 공시가격 API 참고), `official_price`는 `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이다. `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
+전부 `/api/admin` 하위, `role=admin` 필요.
 
-`kind=rematch`는 외부 API를 호출하지 않는 특수한 경우다 — 이미 저장된 매매/전월세 거래 중 단지와 연결되지 않은(`complex_id IS NULL`) 것만 DB 안에서 다시 매칭해 본다. 단지 기본정보(`complex_info`)를 뒤늦게 채운 뒤 돌리면 효과가 있다. `call()`의 `params`는 `{"sgg_cd": "11680", "target": "sale"}`(`target`은 `sale`|`rent`) 형태이고, `apply()`는 새로 연결되는 거래의 `complex_id`만 채운다(기존에 연결된 거래는 건드리지 않고, 가격 등 다른 값도 바꾸지 않는다).
+`/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`: `sale` · `rent` · `complex_list` · `complex_info` · `rematch` (5개)
+
+- **`official_price`(공시가격)는 지원하지 않음** — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌어 이 파이프라인으로는 더 이상 수집하지 않는다(3장 공시가격 API 참고). `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이고, `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
+- **`rematch`는 외부 API를 호출하지 않음** — 이미 저장된 매매/전월세 거래 중 단지와 연결되지 않은(`complex_id IS NULL`) 것만 DB 안에서 다시 매칭해 본다(단지 기본정보(`complex_info`)를 뒤늦게 채운 뒤 돌리면 효과가 있다). `call()`의 `params`는 `{"sgg_cd": "11680", "target": "sale"}`(`target`은 `sale`|`rent`) 형태이고, `apply()`는 새로 연결되는 거래의 `complex_id`만 채운다 — 기존에 연결된 거래나 가격 등 다른 값은 건드리지 않는다.
 
 ---
 
@@ -459,7 +486,28 @@ Response `200`
 
 ### `GET /api/admin/jobs/{job_id}`
 
-Response `200`: 위 목록 항목 전체 필드 + `requestParams`, `errorTitle`, `errorDetail`, `rawResponse`(원본 응답 텍스트)
+Response `200`
+
+```json
+{
+  "id": 49,
+  "kind": "sale",
+  "method": "수동",
+  "state": "success",
+  "requestParams": { "lawd_cd": "11680", "deal_ymd": "202409" },
+  "httpStatus": 200,
+  "requestedCount": 224,
+  "addedCount": 47,
+  "updatedCount": 3,
+  "failedCount": 0,
+  "errorTitle": null,
+  "errorDetail": null,
+  "rawResponse": "...",
+  "requestedAt": "...",
+  "respondedAt": "...",
+  "durationMs": 209
+}
+```
 
 Response `404`
 
@@ -486,7 +534,7 @@ Body
 }
 ```
 
-(`kind=complex_list` → `{"sigungu_code": "...", "page_no": 1, "num_of_rows": 100}` · `kind=complex_info` → `{"kapt_code": "A10027875", "detail": false}` · `kind=rematch` → `{"sgg_cd": "11680", "target": "sale"}`. `kind=official_price`는 지원하지 않음 — 위 4장 안내 참고)
+(`kind=complex_list` → `{"sigungu_code": "...", "page_no": 1, "num_of_rows": 100}` · `kind=complex_info` → `{"kapt_code": "A10027875", "detail": false}` · `kind=rematch` → `{"sgg_cd": "11680", "target": "sale"}`)
 
 Response `200`
 
@@ -609,7 +657,13 @@ Response `200`
 
 ### `PATCH /api/admin/notification-settings`
 
-Body / Response `200`
+Body
+
+```json
+{ "failure": true, "complete": true, "weekly": false }
+```
+
+Response `200`
 
 ```json
 { "failure": true, "complete": true, "weekly": false }
