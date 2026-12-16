@@ -2,8 +2,6 @@
 
 PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 7개 테이블.
 
-모델이 바뀌면 이 문서도 같이 고칠 것 — 자동 생성되지 않는다.
-
 ---
 
 ## 테이블 관계

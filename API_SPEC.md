@@ -1,6 +1,6 @@
 # APT Analytics API 명세
 
-실제 구현된 백엔드(`backend/app/`)와 프론트엔드(`frontend/src/`)의 API 계약을 경로/요청/응답 중심으로 정리한 문서입니다. 구현 배경·보류 사유는 `backend/IMPLEMENTATION_PLAN.md` 참고.
+실제 구현된 백엔드(`backend/app/`)와 프론트엔드(`frontend/src/`)의 API 계약을 경로/요청/응답 중심으로 정리한 문서입니다.
 
 ## 공통 사항
 
@@ -316,8 +316,6 @@ Response `200`
 }
 ```
 
-PostgreSQL `AVG`/`PERCENTILE_CONT(0.5)`/`MAX`/`MIN`/`COUNT` 실시간 집계 (캐시 없음).
-
 ---
 
 ### `GET /api/complexes/{complex_id}/monthly`
@@ -347,7 +345,7 @@ Response `200`
 { "areas": [59.98, 74.82, 84.97, 114.83] }
 ```
 
-이 단지의 매매·전월세 실거래(`sale_transactions`/`rent_transactions`)에 실제로 존재하는 `excluUseAr` 값만 중복 제거·오름차순 정렬해 반환 (소수점 둘째 자리). 공식 API에 "관심 전용면적" 선택지가 따로 없어서, 버킷팅 규칙을 설계하는 대신 실거래에 관측된 값을 그대로 쓰는 방식으로 구현했다.
+이 단지의 매매·전월세 실거래(`sale_transactions`/`rent_transactions`)에 실제로 존재하는 `excluUseAr` 값만 중복 제거·오름차순 정렬해 반환 (소수점 둘째 자리).
 
 ---
 
@@ -362,7 +360,7 @@ Response `200`
 }
 ```
 
-DB에 저장하지 않고 브이월드 API를 그때그때 호출한다. 데이터가 있는 가장 최근 연도(`year`, 최대 6년 전까지 역순 탐색) 기준으로 동/호 목록만 반환 — 모든 연도를 다 뒤지면 느려서다. 브이월드 호출 실패 시 `502 OFFICIAL_PRICE_API_ERROR`, 단지에 PNU(주소/법정동코드) 정보가 없으면 `422 PNU_UNAVAILABLE`.
+데이터가 있는 가장 최근 연도(`year`, 최대 6년 전까지 역순 탐색) 기준으로 동/호 목록만 반환. 브이월드 호출 실패 시 `502 OFFICIAL_PRICE_API_ERROR`, 단지에 PNU(주소/법정동코드) 정보가 없으면 `422 PNU_UNAVAILABLE`.
 
 ---
 
@@ -380,7 +378,7 @@ Response `200`
 }
 ```
 
-이 역시 DB를 거치지 않고 브이월드를 직접 호출한다. `changePct`는 같은 동/호 안에서만 전년 대비로 계산 (전년도 데이터가 없으면 `null`). 에러 코드는 `official-price/units`와 동일.
+`changePct`는 같은 동/호 안에서만 전년 대비로 계산 (전년도 데이터가 없으면 `null`). 에러 코드는 `official-price/units`와 동일.
 
 ---
 
@@ -403,8 +401,6 @@ Response `200` (GET/PUT 공통)
 전부 `/api/admin` 하위, `role=admin` 필요. `/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`는 `sale` · `rent` · `complex_list` · `complex_info` · `rematch` 5개뿐이다. `official_price`(공시가격)는 더 이상 이 파이프라인으로 수집하지 않는다 — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌었고(3장 공시가격 API 참고), `official_price`는 `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이다. `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
 
 `kind=rematch`는 외부 API를 호출하지 않는 특수한 경우다 — 이미 저장된 매매/전월세 거래 중 단지와 연결되지 않은(`complex_id IS NULL`) 것만 DB 안에서 다시 매칭해 본다. 단지 기본정보(`complex_info`)를 뒤늦게 채운 뒤 돌리면 효과가 있다. `call()`의 `params`는 `{"sgg_cd": "11680", "target": "sale"}`(`target`은 `sale`|`rent`) 형태이고, `apply()`는 새로 연결되는 거래의 `complex_id`만 채운다(기존에 연결된 거래는 건드리지 않고, 가격 등 다른 값도 바꾸지 않는다).
-
-> **프론트 연동**: 관리자 콘솔(`frontend/src/admin/`)이 `frontend/src/admin/api/adminApi.ts`를 통해 아래 API를 실제로 호출합니다. 자세한 화면별 매핑은 0장 참고.
 
 ---
 
@@ -546,8 +542,6 @@ Response `409` — `state=previewed`가 아닌 job 재적용
 { "detail": { "code": "APPLY_FAILED", "message": "사람이 읽을 설명" } }
 ```
 
-**단지 매칭 규칙(매매·전월세, `app/collection/matching.py`)**: 같은 시군구코드 안에서 ① 법정동+지번 주소가 일치하는 단지를 먼저 찾고, 정확히 하나만 걸리면 그걸로 연결한다. 주소로 못 찾으면(단지상세를 아직 수집하지 않아 `complexes.address`가 비어 있거나, 주소가 겹치는 경우) ② 공백과 "아파트"/"단지" 접미사를 지운 정규화 이름이 일치하는 단지로 한 번 더 시도한다. 둘 다 0개 또는 2개 이상 걸리면 `complex_id = NULL`로 원본 그대로 저장 (추측 연결 안 함). `official_price`는 이 매칭 대상이 아니다 — 위 4장 안내대로 이 파이프라인으로 아예 수집하지 않는다. `kind=rematch`는 이미 `complex_id = NULL`로 저장된 거래에 대해 같은 규칙을 DB 안에서만 다시 적용한다 — `call()`의 `previewCount`는 (아파트명, 법정동, 지번) 조합 수가 아니라 실제로 새로 연결될 거래 행 수(`requestedCount`)다.
-
 ---
 
 ### `GET /api/admin/external-apis`
@@ -568,8 +562,6 @@ Response `200`
   ]
 }
 ```
-
-`collection_jobs` 로그 집계 (별도 호출 로그 테이블 없음).
 
 ---
 
@@ -637,17 +629,3 @@ Body / Response `200`
 | `GET /api/test/rents`           | RTMSDataSvcAptRent `getRTMSDataSvcAptRent`   | `lawd_cd=11680`, `deal_ymd=202409`, `page_no=1`, `num_of_rows=10` |
 | `GET /api/test/apartment-info`  | AptBasisInfoServiceV5                        | `kapt_code=A10027875`, `detail=false`                             |
 | `GET /api/test/official-prices` | 브이월드 `getApartHousingPriceAttr`          | `pnu`(필수, 19자리), `dong_nm`/`ho_nm`/`std_year`(선택)           |
-
----
-
-## 6. 프론트엔드 연동 현황
-
-| 화면                                                      | 사용 API                                                                                                                                                                                         | 상태    |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| 로그인                                                    | `GET /api/auth/google/login`, `GET /api/auth/google/callback`(리다이렉트)                                                                                                                        | ✅ 연동 |
-| 대시보드 / 실거래가 분석 / 공시가격 분석 | `GET /api/auth/me`, `GET·POST·DELETE /api/complexes/favorites`, `PATCH /api/session/active-complex`, `GET /api/complexes/search`, `GET /api/complexes/{id}/transactions,monthly,stats,areas`, `GET /api/complexes/{id}/official-price/units,history`, `GET·PUT /api/complexes/{id}/official-price/preferred-unit` | ✅ 연동 |
-| 관리자 콘솔(`frontend/src/admin/`)                        | `GET·POST·PATCH /api/admin/*` (4장), `frontend/src/admin/api/adminApi.ts`로 래핑                                                                                                                 | ✅ 연동 |
-
-**의도적으로 여전히 mock인 값**: 시장 인사이트 패널, 실거래가 화면의 `changePct`(공시가격 `changePct`는 실제 계산값), 가격 차트의 월세 환산가(`monthlyConverted`) — 비교/산정 기준이 확정되지 않아 임의로 구현하지 않았습니다. (통합 가격 분석 탭은 고유 기능이 거의 없고 상당 부분이 mock이라 삭제함 — 유일하게 쓸모 있던 "전세가율"은 실거래가 분석 탭의 전세 메트릭 카드로 옮김.) (관심 전용면적 프리셋은 더 이상 mock이 아님 — `GET /api/complexes/{id}/areas`가 실거래에 실제 존재하는 전용면적을 반환하는 것으로 대체됨. `frontend/src/data/mock.ts`의 `complex.areas`는 더 이상 쓰이지 않는 죽은 코드.)
-
-**관리자 콘솔에서 뺀 것(백엔드에 대응 기능이 없어서)**: 자동 수집 스케줄러 토글/주기 설정, "지금 실행"(스케줄 실행), API 일일 한도 사용률(`quotaUsedPct`), 30일 가동률 — 실제 스케줄러나 한도 조회 API가 없어서, 켜져 있는 것처럼 보이는 가짜 UI를 만들지 않고 화면에서 제거했습니다. "데이터 수집" 화면에서 수동으로 `call`→`apply`를 실행하는 것이 현재 유일한 수집 경로입니다.
