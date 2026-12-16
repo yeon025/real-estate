@@ -28,6 +28,12 @@ const NAV_ICON_PATHS = {
       <path d="M6 5.25H8.25M6 8.25H8.25M6 11.25H8.25M1.5 15.75H16.5" />
     </>
   ),
+  ai: (
+    <>
+      <path d="M9 2.25L10.4 6.6L14.75 8L10.4 9.4L9 13.75L7.6 9.4L3.25 8L7.6 6.6L9 2.25Z" />
+      <path d="M14 12.5V15.5M12.5 14H15.5" />
+    </>
+  ),
 } as const
 
 function NavIcon({ name, active }: { name: keyof typeof NAV_ICON_PATHS; active: boolean }) {
@@ -53,6 +59,7 @@ const navItems: SidebarNavItem[] = [
   { to: '/dashboard', label: '대시보드', icon: (active) => <NavIcon name="dashboard" active={active} /> },
   { to: '/transactions', label: '실거래가 분석', icon: (active) => <NavIcon name="transactions" active={active} /> },
   { to: '/official-value', label: '공시가격 분석', icon: (active) => <NavIcon name="official" active={active} /> },
+  { to: '/ai-analysis', label: 'AI 분석', icon: (active) => <NavIcon name="ai" active={active} /> },
 ]
 
 export function Sidebar() {

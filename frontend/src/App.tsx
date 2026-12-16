@@ -6,6 +6,7 @@ import { AuthCallbackPage } from "./pages/AuthCallbackPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
 import { OfficialValuePage } from "./pages/OfficialValuePage";
+import { AiAnalysisPage } from "./pages/AiAnalysisPage";
 import { AdminDashboardPage } from "./admin/pages/AdminDashboardPage";
 import { DataStatusPage } from "./admin/pages/DataStatusPage";
 import { CollectionPage } from "./admin/pages/CollectionPage";
@@ -45,6 +46,14 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <OfficialValuePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/ai-analysis"
+        element={
+          <RequireAuth>
+            <AiAnalysisPage />
           </RequireAuth>
         }
       />
