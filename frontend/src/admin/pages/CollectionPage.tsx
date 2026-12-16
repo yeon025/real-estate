@@ -204,13 +204,34 @@ async function buildComplexInfoJobs(
   return { jobs, title };
 }
 
-type FieldType = "text" | "number" | "checkbox" | "region" | "complex";
+// 재매칭은 지역(전체 구/군 포함) × 대상(매매/전월세/둘 다)으로 작업 목록을 만든다.
+// 외부 API 호출이 없어 월 범위 개념도 없다.
+function buildRematchJobs(
+  sigunguValue: string,
+  target: string,
+): { jobs: BatchJobSpec[]; title: string } {
+  const { districts, isAll, sidoName } = resolveDistricts(sigunguValue);
+  const targets = target === "both" ? ["sale", "rent"] : [target];
+  const multi = districts.length > 1 || targets.length > 1;
+  const jobs: BatchJobSpec[] = districts.flatMap((d) =>
+    targets.map((t) => ({
+      key: `${d.code}-${t}`,
+      label: multi ? `${d.name} ${t === "sale" ? "매매" : "전월세"}` : d.name,
+      params: { sgg_cd: d.code, target: t },
+    })),
+  );
+  const title = isAll ? `${sidoName} 전체` : "";
+  return { jobs, title };
+}
+
+type FieldType = "text" | "number" | "checkbox" | "region" | "complex" | "select";
 interface Field {
   key: string;
   label: string;
   type: FieldType;
   defaultValue: string | number | boolean;
   optional?: boolean;
+  options?: { value: string; label: string }[];
 }
 
 const now = new Date();
@@ -264,6 +285,27 @@ const FIELDS: Record<LaunchableKind, Field[]> = {
     },
     { key: "kapt_code", label: "단지", type: "complex", defaultValue: "ALL" },
   ],
+  // 외부 API를 부르지 않고, 이미 저장된 거래 중 complex_id가 비어 있는 것만 DB 안에서
+  // 다시 매칭한다 - 단지 기본정보를 새로 채운 뒤 이어서 실행하면 효과가 있다.
+  rematch: [
+    {
+      key: "sigungu_code",
+      label: "지역",
+      type: "region",
+      defaultValue: "11680",
+    },
+    {
+      key: "target",
+      label: "대상",
+      type: "select",
+      defaultValue: "both",
+      options: [
+        { value: "both", label: "매매 + 전월세" },
+        { value: "sale", label: "매매" },
+        { value: "rent", label: "전월세" },
+      ],
+    },
+  ],
 };
 
 const ALL_KINDS: LaunchableKind[] = [
@@ -271,6 +313,7 @@ const ALL_KINDS: LaunchableKind[] = [
   "complex_info",
   "sale",
   "rent",
+  "rematch",
 ];
 
 const SELECT_CLASS =
@@ -642,7 +685,9 @@ export function CollectionPage() {
             prev && {
               ...prev,
               items: prev.items.map((it, i) =>
-                i === idx ? { ...it, state: "running", error: undefined } : it,
+                i === idx
+                  ? { ...it, state: "running", error: undefined, warning: undefined }
+                  : it,
               ),
             },
         );
@@ -714,7 +759,12 @@ export function CollectionPage() {
           )
         : tab === "complex_list"
           ? buildComplexListJobs(String(values.sigungu_code ?? ""))
-          : null;
+          : tab === "rematch"
+            ? buildRematchJobs(
+                String(values.sigungu_code ?? ""),
+                String(values.target ?? "both"),
+              )
+            : null;
 
     if (regionJobs) {
       const { jobs, title } = regionJobs;
@@ -805,7 +855,12 @@ export function CollectionPage() {
         )
       : tab === "complex_list"
         ? buildComplexListJobs(String(values.sigungu_code ?? ""))
-        : null;
+        : tab === "rematch"
+          ? buildRematchJobs(
+              String(values.sigungu_code ?? ""),
+              String(values.target ?? "both"),
+            )
+          : null;
   const isComplexInfoAll = tab === "complex_info" && values.kapt_code === "ALL";
   const isBatchMode =
     (regionJobsPreview?.jobs.length ?? 0) > 1 || isComplexInfoAll;
@@ -813,7 +868,7 @@ export function CollectionPage() {
 
   return (
     <AdminShell title="데이터 수집" description="외부 공공데이터 API를 실제로 호출하고 검증 후 데이터베이스에 반영합니다.">
-      <div className="mb-2.5 grid grid-cols-4 gap-2">
+      <div className="mb-2.5 grid grid-cols-5 gap-2">
         {ALL_KINDS.map((kind) => (
           <button
             key={kind}
@@ -889,6 +944,18 @@ export function CollectionPage() {
                         onChange={(v) => setField(field.key, v)}
                       />
                     </div>
+                  ) : field.type === "select" ? (
+                    <select
+                      value={String(values[field.key] ?? "")}
+                      onChange={(e) => setField(field.key, e.target.value)}
+                      className={clsx("mt-1.5", SELECT_CLASS)}
+                    >
+                      {field.options?.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   ) : (
                     <input
                       type={field.type}
@@ -912,11 +979,13 @@ export function CollectionPage() {
               <p className="text-[10px] leading-relaxed">
                 {overCap
                   ? `선택한 조합이 ${regionJobsPreview?.jobs.length}건으로 너무 많습니다 (최대 ${MAX_BATCH_JOBS}건). 지역이나 기간을 좁혀주세요.`
-                  : isComplexInfoAll
-                    ? '선택한 지역에 수집된 단지 전체를 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
-                    : isBatchMode
-                      ? `실제 API를 총 ${regionJobsPreview?.jobs.length}건 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.`
-                      : '이 버튼은 외부 API를 실제로 호출합니다. 호출 결과는 검증만 하고, DB에는 "데이터베이스 반영"을 눌러야 저장됩니다.'}
+                  : tab === "rematch"
+                    ? '외부 API를 호출하지 않고, 이미 저장된 거래 중 단지와 연결되지 않은 것만 DB 안에서 다시 매칭해 봅니다. 기존에 연결된 거래는 건드리지 않습니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
+                    : isComplexInfoAll
+                      ? '선택한 지역에 수집된 단지 전체를 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
+                      : isBatchMode
+                        ? `실제 API를 총 ${regionJobsPreview?.jobs.length}건 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.`
+                        : '이 버튼은 외부 API를 실제로 호출합니다. 호출 결과는 검증만 하고, DB에는 "데이터베이스 반영"을 눌러야 저장됩니다.'}
               </p>
             </div>
             <button
@@ -1120,7 +1189,9 @@ function BatchResult({
                   <span className="shrink-0 text-[#34d399]">
                     {batchState.kind === "complex_info"
                       ? `단지 등록 ${it.added ?? 0} · 정보 반영 ${it.updated ?? 0}`
-                      : `신규 저장 ${it.added ?? 0} · 중복 확인 ${it.updated ?? 0}`}
+                      : batchState.kind === "rematch"
+                        ? `재매칭 ${it.updated ?? 0}건`
+                        : `신규 저장 ${it.added ?? 0} · 중복 확인 ${it.updated ?? 0}`}
                   </span>
                 )}
                 {it.state === "failed" && (
@@ -1266,11 +1337,17 @@ function CollectionResult({
                       데이터베이스 반영 완료
                     </strong>
                     <span className="mt-1 block text-[10px] text-[#6ea99a]">
-                      {kind === "complex_info" ? "단지 등록" : "신규 저장"}{" "}
-                      {applied.addedCount.toLocaleString()}건 ·{" "}
-                      {kind === "complex_info" ? "정보 반영" : "중복 확인"}{" "}
-                      {applied.updatedCount.toLocaleString()}건 · 실패{" "}
-                      {applied.failedCount.toLocaleString()}건
+                      {kind === "rematch" ? (
+                        <>재매칭 {applied.updatedCount.toLocaleString()}건</>
+                      ) : (
+                        <>
+                          {kind === "complex_info" ? "단지 등록" : "신규 저장"}{" "}
+                          {applied.addedCount.toLocaleString()}건 ·{" "}
+                          {kind === "complex_info" ? "정보 반영" : "중복 확인"}{" "}
+                          {applied.updatedCount.toLocaleString()}건 · 실패{" "}
+                          {applied.failedCount.toLocaleString()}건
+                        </>
+                      )}
                     </span>
                   </p>
                 </div>

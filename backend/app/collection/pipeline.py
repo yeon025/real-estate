@@ -10,7 +10,7 @@ import json
 import time
 from datetime import date, datetime, timezone
 
-from sqlalchemy import column, func, select
+from sqlalchemy import column, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +30,8 @@ from app.services import (
     complex_service,
 )
 
-KINDS = ("sale", "rent", "complex_list", "complex_info")
+KINDS = ("sale", "rent", "complex_list", "complex_info", "rematch")
+_REMATCH_TABLES = {"sale": SaleTransaction, "rent": RentTransaction}
 MAX_PAGES = 50  # 한 번의 수집 요청이 과도하게 많은 페이지를 반복 호출하지 않도록 하는 안전장치
 PAGE_RETRY_ATTEMPTS = 3  # 공공데이터 API가 일시적으로 (레이트리밋 등) 빈/오류 응답을 주는 경우를 대비한 재시도 횟수
 PAGE_RETRY_DELAY_SEC = 0.5
@@ -44,6 +45,8 @@ def _empty_result_detail(kind: str, params: dict) -> str:
         return f"lawd_cd={params.get('lawd_cd')}, deal_ymd={params.get('deal_ymd')}: 해당 지역/월에 실거래 데이터가 없습니다."
     if kind == "complex_list":
         return f"sigungu_code={params.get('sigungu_code')}: 해당 지역에 등록된 단지가 없습니다."
+    if kind == "rematch":
+        return f"sgg_cd={params.get('sgg_cd')}, target={params.get('target')}: 재매칭으로 새로 연결할 수 있는 거래가 없습니다."
     return "조회된 데이터가 없습니다."
 
 
@@ -91,6 +94,61 @@ async def _fetch_complex_info_retry(kapt_code: str) -> dict:
     return last
 
 
+async def _rematch_call(db: AsyncSession, *, params: dict, method: str) -> CollectionJob:
+    """외부 API를 전혀 부르지 않고, 이미 저장된 거래 중 complex_id가 비어 있는 것만 다시
+    매칭해 본다. 같은 (아파트명, 법정동, 지번) 조합은 한 번만 match_complex_id를 돌려 중복
+    계산을 피한다 - 노원구 기준 35,206개 미매칭 행이 153개 조합으로 줄어드는 식.
+    실제 UPDATE는 apply()에서 한다; 여기서는 무엇이 몇 건이나 새로 연결될지만 계산한다."""
+    sgg_cd = params.get("sgg_cd")
+    target = params.get("target")
+    table = _REMATCH_TABLES.get(target)
+    if not sgg_cd or table is None:
+        raise PipelineError("sgg_cd와 target(sale|rent)이 필요합니다.")
+
+    requested_at = datetime.now(timezone.utc)
+    started = time.monotonic()
+
+    combos = (
+        await db.execute(
+            select(table.apt_nm, table.umd_nm, table.jibun, func.count())
+            .where(table.sgg_cd == sgg_cd, table.complex_id.is_(None))
+            .group_by(table.apt_nm, table.umd_nm, table.jibun)
+        )
+    ).all()
+
+    parsed_items: list[dict] = []
+    for apt_nm, umd_nm, jibun, row_count in combos:
+        kapt_code = await match_complex_id(db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=umd_nm, jibun=jibun)
+        if kapt_code is None:
+            continue
+        parsed_items.append(
+            {"apt_nm": apt_nm, "umd_nm": umd_nm, "jibun": jibun, "kapt_code": kapt_code, "row_count": row_count}
+        )
+
+    job = CollectionJob(
+        kind="rematch",
+        method=method,
+        state="previewed" if parsed_items else "failed",
+        request_params=params,
+        # 조합이 아니라 실제로 새로 연결될 "행" 수를 보여줘야 미리보기 건수가 사용자에게 의미가
+        # 있다 (조합 수는 153개여도 실제 영향받는 거래는 수만 건일 수 있음).
+        requested_count=sum(item["row_count"] for item in parsed_items),
+        failed_count=0,
+        parsed_items=parsed_items,
+        requested_at=requested_at,
+        responded_at=datetime.now(timezone.utc),
+        duration_ms=int((time.monotonic() - started) * 1000),
+    )
+    if not parsed_items:
+        job.error_title = "반영할 데이터 없음"
+        job.error_detail = _empty_result_detail("rematch", params)
+
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
 class PipelineError(Exception):
     pass
 
@@ -110,6 +168,9 @@ async def _sale_rent_precondition_warning(db: AsyncSession, lawd_cd: str | None)
 async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수동") -> CollectionJob:
     if kind not in KINDS:
         raise PipelineError(f"알 수 없는 kind: {kind}")
+
+    if kind == "rematch":
+        return await _rematch_call(db, params=params, method=method)
 
     precondition_warning: str | None = None
     if kind in ("sale", "rent"):
@@ -420,6 +481,25 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
                 inserted += 1
             else:
                 updated += 1
+
+    elif job.kind == "rematch":
+        table = _REMATCH_TABLES[job.request_params["target"]]
+        sgg_cd = job.request_params["sgg_cd"]
+        for item in items:
+            # call() 시점과 동일한 조건(complex_id IS NULL)을 WHERE에도 다시 걸어, 그사이 다른
+            # 작업이 먼저 채워 넣은 행을 덮어쓰지 않는다 - 이미 매칭된 행은 절대 건드리지 않는다.
+            result = await db.execute(
+                update(table)
+                .where(
+                    table.sgg_cd == sgg_cd,
+                    table.complex_id.is_(None),
+                    table.apt_nm == item["apt_nm"],
+                    table.umd_nm.is_not_distinct_from(item["umd_nm"]),
+                    table.jibun.is_not_distinct_from(item["jibun"]),
+                )
+                .values(complex_id=item["kapt_code"])
+            )
+            updated += result.rowcount
 
     elif job.kind == "complex_list":
         for item in items:

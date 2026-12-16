@@ -115,7 +115,9 @@ export function HistoryDetailModal({
                 <strong className="mt-1 block text-[11px] font-medium text-[#abb5c3]">
                   {job.kind === "complex_info"
                     ? `단지 등록 ${formatCount(job.addedCount)} · 정보 반영 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`
-                    : `신규 저장 ${formatCount(job.addedCount)} · 중복 확인 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`}
+                    : job.kind === "rematch"
+                      ? `재매칭 ${formatCount(job.updatedCount)}건`
+                      : `신규 저장 ${formatCount(job.addedCount)} · 중복 확인 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`}
                 </strong>
               </div>
             </div>

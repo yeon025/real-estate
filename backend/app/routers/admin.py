@@ -172,7 +172,9 @@ async def collect_call(kind: str, body: CollectCallBody, db: AsyncSession = Depe
         "state": job.state,
         "httpStatus": job.http_status,
         "requestedCount": job.requested_count,
-        "previewCount": len(job.parsed_items or []),
+        # rematch는 parsed_items 한 건이 (아파트명,법정동,지번) 조합 하나를 뜻해서 실제로
+        # 영향받는 거래 행 수와 다르다 - 사용자에게는 행 수(requested_count)가 더 의미 있다.
+        "previewCount": job.requested_count if kind == "rematch" else len(job.parsed_items or []),
         "failedCount": job.failed_count,
         "errorTitle": job.error_title,
         "errorDetail": job.error_detail,
