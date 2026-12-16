@@ -9,3 +9,7 @@ alembic
 pyjwt
 pytest
 pytest-asyncio
+langchain-core
+langchain-openai
+langchain-anthropic
+langchain-google-genai

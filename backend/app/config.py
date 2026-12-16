@@ -25,6 +25,26 @@ class Settings(BaseSettings):
     # 이 이메일 목록에 해당하면 최초 로그인 시 role=admin 으로 생성된다.
     ADMIN_EMAILS: str = ""
 
+    # --- AI 분석 에이전트 (POST /api/analysis) ---
+    # 비어 있으면 분석 API가 503(LLM_NOT_CONFIGURED)을 반환한다. 지원: openai | anthropic | google
+    LLM_PROVIDER: str = ""
+    LLM_MODEL: str = ""
+    LLM_API_KEY: str = ""
+    # 비어 있으면 예비 모델 없음. 주 모델이 503 등 일시 장애일 때 같은 제공자/키로 이 모델을 한 번 더 시도한다.
+    LLM_FALLBACK_MODEL: str = ""
+    # 네이버 검색 API(뉴스/웹문서) - NAVER API HUB(NCP) Application 키: Client ID / Client Secret
+    NAVER_CLIENT_ID: str = ""
+    NAVER_CLIENT_SECRET: str = ""
+    # 한국은행 ECOS OpenAPI 인증키
+    ECOS_API_KEY: str = ""
+    # 첫 Tool 호출 이후 추가로 허용하는 Tool 호출 횟수(프롬프트가 아니라 코드에서 강제)
+    AGENT_MAX_FOLLOWUP_CALLS: int = 3
+    AGENT_MAX_INITIAL_CALLS: int = 6
+    AGENT_MAX_LLM_CALLS: int = 8
+    AGENT_MAX_EXTERNAL_API_CALLS: int = 40
+    AGENT_TOOL_TIMEOUT_SEC: float = 20.0
+    AGENT_TOTAL_TIMEOUT_SEC: float = 120.0
+
     LOG_LEVEL: str = "INFO"
     # 응답 소요 시간이 이 값(ms)을 넘으면 INFO 로그를 WARNING으로 승격한다.
     SLOW_REQUEST_THRESHOLD_MS: int = 3000
