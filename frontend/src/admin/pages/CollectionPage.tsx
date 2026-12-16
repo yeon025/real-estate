@@ -1037,7 +1037,7 @@ function BatchResult({
                   <span className="shrink-0 text-[#34d399]">
                     {batchState.kind === "complex_info"
                       ? `단지 등록 ${it.added ?? 0} · 정보 반영 ${it.updated ?? 0}`
-                      : `신규 ${it.added ?? 0} · 수정 ${it.updated ?? 0}`}
+                      : `신규 저장 ${it.added ?? 0} · 중복 확인 ${it.updated ?? 0}`}
                   </span>
                 )}
                 {it.state === "failed" && (
@@ -1171,9 +1171,9 @@ function CollectionResult({
                       데이터베이스 반영 완료
                     </strong>
                     <span className="mt-1 block text-[10px] text-[#6ea99a]">
-                      {kind === "complex_info" ? "단지 등록" : "신규"}{" "}
+                      {kind === "complex_info" ? "단지 등록" : "신규 저장"}{" "}
                       {applied.addedCount.toLocaleString()}건 ·{" "}
-                      {kind === "complex_info" ? "정보 반영" : "수정"}{" "}
+                      {kind === "complex_info" ? "정보 반영" : "중복 확인"}{" "}
                       {applied.updatedCount.toLocaleString()}건 · 실패{" "}
                       {applied.failedCount.toLocaleString()}건
                     </span>
