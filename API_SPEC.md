@@ -400,7 +400,9 @@ Response `200` (GET/PUT 공통)
 
 ## 4. 관리자 — 데이터 수집 `[관리자]`
 
-전부 `/api/admin` 하위, `role=admin` 필요. `/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`는 `sale` · `rent` · `complex_list` · `complex_info` 4개뿐이다. `official_price`(공시가격)는 더 이상 이 파이프라인으로 수집하지 않는다 — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌었고(3장 공시가격 API 참고), `official_price`는 `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이다. `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
+전부 `/api/admin` 하위, `role=admin` 필요. `/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`는 `sale` · `rent` · `complex_list` · `complex_info` · `rematch` 5개뿐이다. `official_price`(공시가격)는 더 이상 이 파이프라인으로 수집하지 않는다 — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌었고(3장 공시가격 API 참고), `official_price`는 `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이다. `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
+
+`kind=rematch`는 외부 API를 호출하지 않는 특수한 경우다 — 이미 저장된 매매/전월세 거래 중 단지와 연결되지 않은(`complex_id IS NULL`) 것만 DB 안에서 다시 매칭해 본다. 단지 기본정보(`complex_info`)를 뒤늦게 채운 뒤 돌리면 효과가 있다. `call()`의 `params`는 `{"sgg_cd": "11680", "target": "sale"}`(`target`은 `sale`|`rent`) 형태이고, `apply()`는 새로 연결되는 거래의 `complex_id`만 채운다(기존에 연결된 거래는 건드리지 않고, 가격 등 다른 값도 바꾸지 않는다).
 
 > **프론트 연동**: 관리자 콘솔(`frontend/src/admin/`)이 `frontend/src/admin/api/adminApi.ts`를 통해 아래 API를 실제로 호출합니다. 자세한 화면별 매핑은 0장 참고.
 
@@ -488,7 +490,7 @@ Body
 }
 ```
 
-(`kind=complex_list` → `{"sigungu_code": "...", "page_no": 1, "num_of_rows": 100}` · `kind=complex_info` → `{"kapt_code": "A10027875", "detail": false}`. `kind=official_price`는 지원하지 않음 — 위 4장 안내 참고)
+(`kind=complex_list` → `{"sigungu_code": "...", "page_no": 1, "num_of_rows": 100}` · `kind=complex_info` → `{"kapt_code": "A10027875", "detail": false}` · `kind=rematch` → `{"sgg_cd": "11680", "target": "sale"}`. `kind=official_price`는 지원하지 않음 — 위 4장 안내 참고)
 
 Response `200`
 
@@ -544,7 +546,7 @@ Response `409` — `state=previewed`가 아닌 job 재적용
 { "detail": { "code": "APPLY_FAILED", "message": "사람이 읽을 설명" } }
 ```
 
-**단지 매칭 규칙(매매·전월세, `app/collection/matching.py`)**: 같은 시군구코드 안에서 ① 법정동+지번 주소가 일치하는 단지를 먼저 찾고, 정확히 하나만 걸리면 그걸로 연결한다. 주소로 못 찾으면(단지상세를 아직 수집하지 않아 `complexes.address`가 비어 있거나, 주소가 겹치는 경우) ② 공백과 "아파트"/"단지" 접미사를 지운 정규화 이름이 일치하는 단지로 한 번 더 시도한다. 둘 다 0개 또는 2개 이상 걸리면 `complex_id = NULL`로 원본 그대로 저장 (추측 연결 안 함). `official_price`는 이 매칭 대상이 아니다 — 위 4장 안내대로 이 파이프라인으로 아예 수집하지 않는다.
+**단지 매칭 규칙(매매·전월세, `app/collection/matching.py`)**: 같은 시군구코드 안에서 ① 법정동+지번 주소가 일치하는 단지를 먼저 찾고, 정확히 하나만 걸리면 그걸로 연결한다. 주소로 못 찾으면(단지상세를 아직 수집하지 않아 `complexes.address`가 비어 있거나, 주소가 겹치는 경우) ② 공백과 "아파트"/"단지" 접미사를 지운 정규화 이름이 일치하는 단지로 한 번 더 시도한다. 둘 다 0개 또는 2개 이상 걸리면 `complex_id = NULL`로 원본 그대로 저장 (추측 연결 안 함). `official_price`는 이 매칭 대상이 아니다 — 위 4장 안내대로 이 파이프라인으로 아예 수집하지 않는다. `kind=rematch`는 이미 `complex_id = NULL`로 저장된 거래에 대해 같은 규칙을 DB 안에서만 다시 적용한다 — `call()`의 `previewCount`는 (아파트명, 법정동, 지번) 조합 수가 아니라 실제로 새로 연결될 거래 행 수(`requestedCount`)다.
 
 ---
 

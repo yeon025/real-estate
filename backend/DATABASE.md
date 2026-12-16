@@ -154,7 +154,7 @@ erDiagram
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `bigserial` PK | |
-| `kind` | `varchar(20)` NOT NULL | CHECK `IN ('sale','rent','complex_list','complex_info','official_price')` |
+| `kind` | `varchar(20)` NOT NULL | CHECK `IN ('sale','rent','complex_list','complex_info','official_price','rematch')` |
 | `method` | `varchar(10)` NOT NULL, default `'수동'` | CHECK `IN ('자동','수동')` (자동 수집 스케줄러는 미구현 — 현재는 전부 `수동`) |
 | `state` | `varchar(20)` NOT NULL | CHECK `IN ('previewed','applying','success','failed','warning')` |
 | `request_params` | `json` NOT NULL | |
