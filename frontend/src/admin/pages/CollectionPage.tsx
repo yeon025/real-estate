@@ -622,6 +622,86 @@ export function CollectionPage() {
     }
   };
 
+  // 미리보기(call) 단계에서 실패한 항목만 같은 자리에서 다시 호출한다. 성공/반영 완료된
+  // 항목은 건드리지 않고, 다시 "previewed"가 되면 기존 "데이터베이스 반영" 버튼으로 이어서
+  // 처리할 수 있다 (runBatchApply는 previewed 상태인 항목만 반영하므로 그대로 재사용된다).
+  const retryFailedItems = async () => {
+    if (!batchState) return;
+    const failedIdx = batchState.items
+      .map((it, idx) => (it.state === "failed" ? idx : -1))
+      .filter((idx) => idx !== -1);
+    if (failedIdx.length === 0) return;
+    batchStopRef.current = false;
+    setLoading(true);
+    try {
+      for (const idx of failedIdx) {
+        if (batchStopRef.current) break;
+        const job = batchState.items[idx];
+        setBatchState(
+          (prev) =>
+            prev && {
+              ...prev,
+              items: prev.items.map((it, i) =>
+                i === idx ? { ...it, state: "running", error: undefined } : it,
+              ),
+            },
+        );
+        try {
+          const callRes = await collectCall(batchState.kind, job.params);
+          if (callRes.state === "previewed" && callRes.previewCount > 0) {
+            setBatchState(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  items: prev.items.map((it, i) =>
+                    i === idx
+                      ? {
+                          ...it,
+                          state: "previewed",
+                          jobId: callRes.jobId,
+                          previewCount: callRes.previewCount,
+                          warning: callRes.errorTitle ?? undefined,
+                        }
+                      : it,
+                  ),
+                },
+            );
+          } else {
+            setBatchState(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  items: prev.items.map((it, i) =>
+                    i === idx
+                      ? {
+                          ...it,
+                          state: "failed",
+                          error: callRes.errorTitle ?? "반영 대상 없음",
+                        }
+                      : it,
+                  ),
+                },
+            );
+          }
+        } catch {
+          setBatchState(
+            (prev) =>
+              prev && {
+                ...prev,
+                items: prev.items.map((it, i) =>
+                  i === idx
+                    ? { ...it, state: "failed", error: "요청 실패" }
+                    : it,
+                ),
+              },
+          );
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const callApi = async () => {
     setBatchError(null);
 
@@ -886,6 +966,7 @@ export function CollectionPage() {
             applying={batchApplying}
             onStop={() => (batchStopRef.current = true)}
             onApply={() => setBatchConfirm(true)}
+            onRetryFailed={() => void retryFailedItems()}
           />
         ) : (
           <CollectionResult
@@ -934,12 +1015,14 @@ function BatchResult({
   applying,
   onStop,
   onApply,
+  onRetryFailed,
 }: {
   batchState: BatchState;
   loading: boolean;
   applying: boolean;
   onStop: () => void;
   onApply: () => void;
+  onRetryFailed: () => void;
 }) {
   const done = batchState.items.filter(
     (it) => it.state !== "pending" && it.state !== "running",
@@ -1050,19 +1133,31 @@ function BatchResult({
           ))}
         </ul>
       </div>
-      {!loading && previewedCount > 0 && (
+      {!loading && !applying && (failedCount > 0 || previewedCount > 0) && (
         <div className="flex justify-end gap-1.5 border-t border-border-1 p-[18px] pt-3.5">
-          <button
-            type="button"
-            disabled={applying}
-            onClick={onApply}
-            className="flex h-[38px] items-center gap-1.5 rounded-md bg-[#2867ad] px-3.5 text-[11px] text-white disabled:opacity-55"
-          >
-            <AdminIcon name="database" size={17} />
-            {applying
-              ? "반영 중..."
-              : `미리보기 통과 ${previewedCount}건 데이터베이스 반영`}
-          </button>
+          {failedCount > 0 && (
+            <button
+              type="button"
+              onClick={onRetryFailed}
+              className="flex h-[38px] items-center gap-1.5 rounded-md border border-border-4 bg-surface-3 px-3.5 text-[11px] text-[#a0aabc]"
+            >
+              <AdminIcon name="refresh" size={17} />
+              {`실패 ${failedCount}건 재시도`}
+            </button>
+          )}
+          {previewedCount > 0 && (
+            <button
+              type="button"
+              disabled={applying}
+              onClick={onApply}
+              className="flex h-[38px] items-center gap-1.5 rounded-md bg-[#2867ad] px-3.5 text-[11px] text-white disabled:opacity-55"
+            >
+              <AdminIcon name="database" size={17} />
+              {applying
+                ? "반영 중..."
+                : `미리보기 통과 ${previewedCount}건 데이터베이스 반영`}
+            </button>
+          )}
         </div>
       )}
     </AdminPanel>
