@@ -245,7 +245,7 @@ export function TransactionsPage() {
     }
   }, [selected?.id, dealType, filters, page, pageSize])
 
-  if (!selected) return null
+  if (!selected) return <AppShell>{null}</AppShell>
 
   const jeonseRatio =
     dealType === '전세' && stats?.avg && saleStatsForRatio?.avg

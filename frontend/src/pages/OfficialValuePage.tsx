@@ -142,7 +142,7 @@ export function OfficialValuePage() {
     currentHistoryPage * historyPageSize,
   )
 
-  if (!selected) return null
+  if (!selected) return <AppShell>{null}</AppShell>
 
   const loading = loadingUnits
   const latest = unitHistory[unitHistory.length - 1]
