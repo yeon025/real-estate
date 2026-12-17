@@ -117,8 +117,18 @@ export function OfficialValuePage() {
     return () => ro.disconnect()
   }, [history.length])
 
-  const dongOptions = useMemo(() => Array.from(new Set(units.map((u) => u.dongNm))), [units])
-  const hoOptions = useMemo(() => units.filter((u) => u.dongNm === dong).map((u) => u.hoNm), [units, dong])
+  const dongOptions = useMemo(
+    () => Array.from(new Set(units.map((u) => u.dongNm))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [units],
+  )
+  const hoOptions = useMemo(
+    () =>
+      units
+        .filter((u) => u.dongNm === dong)
+        .map((u) => u.hoNm)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [units, dong],
+  )
   const selectedUnit = units.find((u) => u.dongNm === dong && u.hoNm === ho)
   const isSavedUnit = savedUnit?.dong === dong && savedUnit?.ho === ho
 
