@@ -10,14 +10,13 @@ on:
 
 permissions:
   contents: read
-  id-token: write # Workload Identity Federation에 필요
 
 env:
-  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-  REGION: ${{ vars.GCP_REGION }}
-  REPOSITORY: ${{ vars.ARTIFACT_REGISTRY_REPO }}
-  SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
-  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.ARTIFACT_REGISTRY_REPO }}/${{ vars.CLOUD_RUN_SERVICE }}
+  PROJECT_ID: powerful-decker-517520-j1
+  REGION: asia-northeast3
+  REPOSITORY: apt-analytics
+  SERVICE: apt-analytics-backend
+  IMAGE: asia-northeast3-docker.pkg.dev/apt-analytics/apt-analytics/apt-analytics-backend
 
 jobs:
   deploy:
@@ -31,25 +30,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Authenticate to GCP (Workload Identity Federation)
+      - name: Authenticate to GCP (Service Account key)
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v2
 
       - name: Configure Docker for Artifact Registry
-        run: gcloud auth configure-docker ${{ vars.GCP_REGION }}-docker.pkg.dev --quiet
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
       - name: Ensure Artifact Registry repository exists
         run: |
-          gcloud artifacts repositories describe "${{ vars.ARTIFACT_REGISTRY_REPO }}" \
-            --location="${{ vars.GCP_REGION }}" >/dev/null 2>&1 || \
-          gcloud artifacts repositories create "${{ vars.ARTIFACT_REGISTRY_REPO }}" \
+          gcloud artifacts repositories describe "${{ env.REPOSITORY }}" \
+            --location="${{ env.REGION }}" >/dev/null 2>&1 || \
+          gcloud artifacts repositories create "${{ env.REPOSITORY }}" \
             --repository-format=docker \
-            --location="${{ vars.GCP_REGION }}" \
+            --location="${{ env.REGION }}" \
             --description="apt-analytics backend images"
 
       - name: Build image
@@ -63,9 +61,9 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: |
-          gcloud run deploy "${{ vars.CLOUD_RUN_SERVICE }}" \
+          gcloud run deploy "${{ env.SERVICE }}" \
             --image="${{ env.IMAGE }}:${{ github.sha }}" \
-            --region="${{ vars.GCP_REGION }}" \
+            --region="${{ env.REGION }}" \
             --platform=managed \
             --allow-unauthenticated \
             --port=8080 \
