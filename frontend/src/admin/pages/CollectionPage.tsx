@@ -868,7 +868,7 @@ export function CollectionPage() {
 
   return (
     <AdminShell title="데이터 수집" description="외부 공공데이터 API를 실제로 호출하고 검증 후 데이터베이스에 반영합니다.">
-      <div className="mb-2.5 grid grid-cols-5 gap-2">
+      <div className="mb-2.5 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
         {ALL_KINDS.map((kind) => (
           <button
             key={kind}
@@ -892,7 +892,7 @@ export function CollectionPage() {
         ))}
       </div>
 
-      <div className="grid grid-cols-[minmax(400px,0.9fr)_minmax(470px,1.1fr)] gap-2.5">
+      <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(400px,0.9fr)_minmax(470px,1.1fr)]">
         <AdminPanel className="flex min-h-[462px] flex-col">
           <AdminPanelHead
             eyebrow="COLLECTION CONFIGURATION"
@@ -902,14 +902,14 @@ export function CollectionPage() {
             <span className="mb-2 block text-[10px] font-semibold tracking-wide text-[#687487]">
               요청 파라미터
             </span>
-            <div className="grid grid-cols-2 gap-[14px]">
+            <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2">
               {FIELDS[tab].map((field) => (
                 <label
                   key={field.key}
                   className={clsx(
                     "text-[10px] text-[#687487]",
                     (field.type === "region" || field.type === "complex") &&
-                      "col-span-2",
+                      "sm:col-span-2",
                   )}
                 >
                   {field.label}
@@ -1128,7 +1128,7 @@ function BatchResult({
         }
       />
       <div className="scroll-hover max-h-[399px] overflow-auto p-[18px]">
-        <div className="mb-3 grid grid-cols-4 gap-2 text-center">
+        <div className="mb-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
           <div className="rounded border border-border-1 p-2">
             <strong className="block text-[16px] text-text-primary">
               {done}/{batchState.items.length}

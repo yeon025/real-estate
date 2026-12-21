@@ -65,7 +65,7 @@ export function ApiPage() {
 
   return (
     <AdminShell title="API 관리" description="외부 공공데이터 API의 호출 지표와 연결 상태를 관리합니다.">
-      <div className="mb-2.5 grid grid-cols-4 rounded-lg border border-border-1 bg-surface-2">
+      <div className="mb-2.5 grid grid-cols-2 max-md:[&>*:nth-child(odd)]:border-l-0 max-md:[&>*:nth-child(n+3)]:border-t md:grid-cols-4 rounded-lg border border-border-1 bg-surface-2">
         <div className="p-3.5">
           <span className="block text-[10px] text-[#6c788b]">집계된 API 종류</span>
           <strong className="mt-1 block text-[21px] font-semibold text-text-primary">{statList.length}</strong>
@@ -103,7 +103,7 @@ export function ApiPage() {
                   <strong className="mt-1 block text-[13px] text-text-primary">{API_NAMES[kind]}</strong>
                 </div>
               </div>
-              <div className="grid grid-cols-4 px-[18px] py-3.5">
+              <div className="grid grid-cols-2 gap-y-3 px-[18px] py-3.5 max-md:[&>*:nth-child(odd)]:border-l-0 max-md:[&>*:nth-child(odd)]:pl-0 md:grid-cols-4">
                 <div>
                   <span className="block text-[10px] text-[#657184]">마지막 호출</span>
                   <strong className="mt-1.5 block text-[12px] font-medium text-[#aeb7c4]">{stat ? formatDateTime(stat.lastCalledAt) : '호출 기록 없음'}</strong>

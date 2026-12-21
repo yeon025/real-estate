@@ -62,7 +62,7 @@ export function AdminDashboardPage() {
 
   return (
     <AdminShell title="관리자 대시보드" description="전체 데이터 수집 상태와 시스템 운영 현황을 확인합니다.">
-      <div className="mb-2.5 grid grid-cols-3 gap-2.5">
+      <div className="mb-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-3">
         <StatusCard
           color={DATASET_GROUP_META.sale.color}
           label={DATASET_GROUP_META.sale.label}
@@ -92,7 +92,7 @@ export function AdminDashboardPage() {
           secondary={avgLatency != null ? `${avgLatency}ms` : '-'}
         />
       </div>
-      <div className="mb-2.5 grid grid-cols-[minmax(0,2.25fr)_minmax(270px,0.75fr)] gap-2.5">
+      <div className="mb-2.5 grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,2.25fr)_minmax(270px,0.75fr)]">
         <FreshnessTable rows={freshnessRows} />
         <SystemHealth items={healthItems} />
       </div>

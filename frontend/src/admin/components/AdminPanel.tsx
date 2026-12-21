@@ -11,7 +11,7 @@ export function AdminPanel({ className, children, ...props }: HTMLAttributes<HTM
 
 export function AdminPanelHead({ eyebrow, title, right }: { eyebrow: string; title: string; right?: ReactNode }) {
   return (
-    <div className="flex min-h-[59px] items-center justify-between border-b border-[#252e3b] px-[18px]">
+    <div className="flex min-h-[59px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#252e3b] px-[18px] py-2">
       <div>
         <span className="mb-1 block text-[10px] font-bold tracking-wide text-[#647085]">{eyebrow}</span>
         <strong className="block text-[14px] font-semibold text-text-primary">{title}</strong>

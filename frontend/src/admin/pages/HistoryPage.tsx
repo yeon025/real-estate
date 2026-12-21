@@ -23,7 +23,7 @@ export function HistoryPage() {
 
   return (
     <AdminShell title="수집 이력" description="모든 API 호출과 데이터베이스 반영 작업의 실행 내역을 조회합니다.">
-      <div className="mb-2.5 grid grid-cols-4 rounded-lg border border-border-1 bg-surface-2">
+      <div className="mb-2.5 grid grid-cols-2 max-md:[&>*:nth-child(odd)]:border-l-0 max-md:[&>*:nth-child(n+3)]:border-t md:grid-cols-4 rounded-lg border border-border-1 bg-surface-2">
         <div className="p-3.5">
           <span className="block text-[10px] text-[#6c788b]">오늘 실행</span>
           <strong className="mt-1 block text-[21px] font-semibold text-text-primary">{todayJobs.length}</strong>

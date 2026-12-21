@@ -12,7 +12,7 @@ const menu: SidebarNavItem[] = [
   { to: '/admin/api', label: 'API 관리', icon: (active) => <AdminIcon name="api" size={18} className={active ? 'text-accent-blue' : undefined} /> },
 ]
 
-export function AdminSidebar() {
+export function AdminSidebar({ open = false }: { open?: boolean }) {
   const navigate = useNavigate()
   const { logout } = useAuth()
 
@@ -24,6 +24,10 @@ export function AdminSidebar() {
   return (
     <SidebarShell
       position="fixed"
+      className={clsx(
+        'max-w-[86vw] transition-transform duration-200 md:max-w-none md:translate-x-0 md:transition-none',
+        open ? 'translate-x-0' : '-translate-x-full',
+      )}
       subtitle="ADMIN CONSOLE"
       sectionLabel="OPERATIONS"
       navItems={menu}
@@ -43,6 +47,7 @@ export function AdminSidebar() {
         </NavLink>
         <button
           type="button"
+          data-close-drawer
           onClick={() => navigate('/dashboard')}
           className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-[#171e29]"
         >
@@ -51,6 +56,7 @@ export function AdminSidebar() {
         </button>
         <button
           type="button"
+          data-close-drawer
           onClick={handleLogout}
           className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-[#786d73] hover:bg-[#171e29]"
         >

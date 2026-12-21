@@ -9,7 +9,20 @@ import { AdminHeader } from "./AdminHeader";
 // 뷰포트가 아니라 그 조상으로 바뀌어버리기 때문에 헤더는 확대 대상에서 제외한다.
 // transform은 레이아웃 크기를 그대로 두고 화면에만 확대해서 그리므로, 실제 콘텐츠
 // 높이(naturalHeight)를 측정해 바깥 박스 높이를 확대된 만큼 다시 맞춰줘야 스크롤이 잘리지 않는다.
-const CONTENT_SCALE = 1.1;
+// 모바일(md 미만)에서는 확대하지 않는다. 좁은 화면에서 확대하면 오히려 읽을 공간이 줄어든다.
+const DESKTOP_SCALE = 1.1;
+const DESKTOP_QUERY = "(min-width: 768px)";
+
+function useContentScale() {
+  const [desktop, setDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => setDesktop(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return desktop ? DESKTOP_SCALE : 1;
+}
 
 export function AdminShell({
   title,
@@ -22,6 +35,8 @@ export function AdminShell({
 }) {
   const scaledRef = useRef<HTMLDivElement>(null);
   const [naturalHeight, setNaturalHeight] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const scale = useContentScale();
 
   useEffect(() => {
     const el = scaledRef.current;
@@ -32,15 +47,25 @@ export function AdminShell({
   }, []);
 
   return (
-    <div className="h-screen overflow-x-clip bg-surface-0 text-[15px] text-text-primary">
-      <AdminSidebar />
-      <div className="scroll-hover ml-[244px] h-screen overflow-x-clip overflow-y-auto">
-        <AdminHeader title={title} description={description} />
-        <div style={{ height: naturalHeight ? naturalHeight * CONTENT_SCALE : undefined }}>
+    <div className="h-dvh overflow-x-clip bg-surface-0 text-[15px] text-text-primary">
+      {drawerOpen && (
+        <div className="fixed inset-0 z-30 bg-black/55 md:hidden" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+      )}
+      {/* md 미만: 왼쪽에서 밀려 나오는 드로어 / md 이상: 기존처럼 고정 사이드바 */}
+      <div
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("a, [data-close-drawer]")) setDrawerOpen(false);
+        }}
+      >
+        <AdminSidebar open={drawerOpen} />
+      </div>
+      <div className="scroll-hover h-dvh overflow-x-clip overflow-y-auto md:ml-[244px]">
+        <AdminHeader title={title} description={description} onMenuClick={() => setDrawerOpen(true)} />
+        <div style={{ height: naturalHeight ? naturalHeight * scale : undefined }}>
           <main
             ref={scaledRef}
-            style={{ transform: `scale(${CONTENT_SCALE})`, transformOrigin: "top center", width: `${100 / CONTENT_SCALE}%` }}
-            className="mx-auto max-w-[1320px] px-[30px] pb-[47px] pt-5"
+            style={{ transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: "top center", width: `${100 / scale}%` }}
+            className="mx-auto max-w-[1320px] px-4 pb-[47px] pt-5 md:px-[30px]"
           >
             {children}
           </main>

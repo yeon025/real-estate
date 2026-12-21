@@ -35,7 +35,7 @@ export function AdminSettingsPage() {
 
   return (
     <AdminShell title="관리자 설정" description="관리자 프로필과 알림 정책을 관리합니다.">
-      <div className="grid grid-cols-[minmax(260px,0.75fr)_minmax(360px,1.25fr)] gap-2.5">
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[minmax(260px,0.75fr)_minmax(360px,1.25fr)]">
         <AdminPanel>
           <AdminPanelHead eyebrow="ADMIN PROFILE" title="관리자 프로필" />
           {profile && (

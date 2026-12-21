@@ -49,7 +49,7 @@ export function DataStatusPage() {
         <p className="mt-1 text-[12px] text-[#6e7a8c]">실제 저장된 데이터 건수와 수집 범위, 마지막 수집 시각입니다 (자동 수집 스케줄러는 없음 — 수집은 "데이터 수집" 화면에서 수동으로 실행합니다).</p>
       </div>
 
-      <div className="mb-2.5 grid grid-cols-3 gap-2.5">
+      <div className="mb-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-3">
         {cards.map((c) => (
           <article key={c.kind} className="overflow-hidden rounded-lg border border-border-1 bg-surface-2">
             <div className="flex items-center gap-2.5 border-b border-[#28313d] p-[18px]">
