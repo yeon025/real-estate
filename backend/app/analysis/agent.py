@@ -56,7 +56,7 @@ class FinalAnswer(BaseModel):
     summary: str = Field(description="핵심 결론 2~3문장")
     detail: str = Field(description="세부 분석. 수치는 Tool 결과에 있는 값만 사용. 사실과 해석을 구분해서 서술")
     confirmed_facts: list[Claim] = Field(description="확인된 사실: DB 거래 통계, 공식 경제지표, 공식 정책 자료, 출처가 있는 기사 내용")
-    possible_causes: list[Claim] = Field(description="분석·해석: 가능성이 있는 요인. 인과를 단정하는 표현 금지('~했을 가능성이 있다' 수준)")
+    possible_causes: list[Claim] = Field(description="분석·해석: 가능성이 있는 요인. 인과를 단정하는 표현 금지('~했을 가능성이 있다' 수준). 질문이 원인·이유를 묻거나 Tool 근거로 뒷받침되는 요인이 있을 때만 채우고, 그렇지 않으면 빈 배열")
     unverified: list[str] = Field(description="확인할 수 없는 내용: 자료 부족, 검증 못한 출처, 인과 확정 불가, 실패한 조회")
     clarification_question: str | None = Field(
         description="질문이 모호해 분석할 수 없을 때 사용자에게 되물을 질문. 분석이 가능하면 null"
@@ -112,6 +112,7 @@ def _system_prompt(ctx: AnalysisContext, coverage: dict, settings_) -> str:
 
 [답변 원칙]
 - 확인된 사실 / 분석·해석 / 확인할 수 없는 내용을 구분하세요.
+- 분석·해석(possible_causes)은 질문이 원인·이유를 묻거나, 뉴스·정책·금리 같은 Tool 근거로 뒷받침되는 요인이 있을 때만 쓰세요. 그렇지 않으면(예: 매수 시점 평가, 단순 시세 조회) 빈 배열로 두세요. summary·detail·확인된 사실에서 이미 한 말을 해석으로 다시 쓰지 마세요.
 - 뉴스나 정책이 가격 변동과 같은 시기에 있었다는 이유만으로 원인이라고 단정하지 마세요.
 - Tool 결과에 answer_guide가 있으면 그 지침(인용 방법, 답변 순서, 반드시 밝힐 한계)을 따르세요. 결과에 *_text 필드가 있으면 숫자를 직접 변환하지 말고 그대로 쓰세요.
 - 일부 Tool이 실패했거나 데이터가 없으면 그 사실을 밝히고, 가능한 자료로만 분석하세요.
