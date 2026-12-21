@@ -6,7 +6,7 @@
 ## 1. 한눈에 보기
 
 - 선택한 **단지 1개**에 대한 질문에, Tool로 수집한 자료**만** 근거로 답한다.
-- LangChain의 tool-calling만 쓴다(LangGraph 없음). 반복 루프는 [agent.py](app/analysis/agent.py)의 `AnalysisAgent.run()`이 직접 돈다.
+- LangChain은 모델 연결과 Tool 정의에만 쓰고, **LangGraph는 쓰지 않는다**. Tool calling 반복 루프는 [agent.py](app/analysis/agent.py)의 `AnalysisAgent.run()`이 직접 돈다. 자세한 구성은 아래 "1-1. Tool calling과 LangChain" 참고.
 - **LLM이 하는 일**: 어떤 Tool을 어떤 인자로 부를지 고르고, 결과를 읽어 최종 답변 문장을 쓴다.
 - **코드가 하는 일**: 모든 수치 계산, 호출 횟수·시간 한도 강제, 출처 ID 부여, 수치 검증, 리포트 블록 생성, 필수 자료 보충 조회.
 - 분석 결과와 외부 검색 결과는 DB에 저장하지 않는다. API 키는 환경변수로만 받는다.
@@ -16,6 +16,32 @@
 | LLM | Gemini (`LLM_MODEL`), 일시 장애 시 `LLM_FALLBACK_MODEL`로 전환 |
 | 최종 답변 | `with_structured_output(FinalAnswer)` |
 | 관련 설정 | [config.py](app/config.py)의 `LLM_*`, `AGENT_*`, `NAVER_*`, `ECOS_API_KEY` |
+
+### 1-1. Tool calling과 LangChain
+
+**Tool calling (있음)** - 모델이 Tool 호출을 "요청"하고, 백엔드가 실행해 결과를 돌려주는 방식이다. 직접 구현한 `while` 반복문이다.
+
+| 단계 | 코드 | 설명 |
+|---|---|---|
+| Tool 목록 전달 | `llm.bind_tools(tools)` ([agent.py](app/analysis/agent.py) `run()`) | 이름·설명·인자 스키마만 모델에 알려준다. |
+| 호출 요청 수신 | `AIMessage.tool_calls` | 모델이 부를 Tool과 인자. 없으면 루프 종료. |
+| 실행 | `AnalysisAgent._execute()` | 인자 검증, 중복 차단, 횟수·API 예산·시간 한도 확인 후 실행한다. 한도는 프롬프트가 아니라 코드가 강제한다(5장). |
+| 결과 반환 | `ToolMessage` | 출처 ID를 붙인 결과를 대화에 추가해 모델에 돌려준다. |
+| 최종 답변 | `llm.with_structured_output(FinalAnswer)` | 정해진 스키마(`summary`, `detail`, `confirmed_facts`, `possible_causes`, `unverified`, `clarification_question`, `verdict`)로 받는다. |
+| 보충 | [supplement.py](app/analysis/supplement.py) | 모델이 빠뜨린 필수 Tool을 코드가 대신 호출한다(7장). |
+
+**LangChain (있음, 일부만 사용)** - 의존성은 [requirements.txt](requirements.txt)의 `langchain-core`, `langchain-openai`, `langchain-anthropic`, `langchain-google-genai`다.
+
+| 사용하는 것 | 위치 | 용도 |
+|---|---|---|
+| `StructuredTool` | [tools.py](app/analysis/tools.py) | Tool 정의(이름, 설명, pydantic 인자 스키마). 실제 실행은 백엔드 함수가 한다. |
+| `SystemMessage`, `HumanMessage`, `AIMessage`, `ToolMessage` | [agent.py](app/analysis/agent.py) | 대화 메시지 타입 |
+| `bind_tools`, `with_structured_output` | `agent.py`, [llm.py](app/analysis/llm.py) | Tool calling과 구조화된 최종 답변 |
+| `ChatOpenAI`, `ChatAnthropic`, `ChatGoogleGenerativeAI` | `llm.py` | `LLM_PROVIDER` 설정으로 제공자 선택. 일시 장애(429·5xx) 시 예비 모델로 전환한다. |
+
+**쓰지 않는 것**
+- **LangGraph**: 없다. 상태 그래프, 노드, 체크포인트 없이 `AnalysisAgent.run()`의 반복문 하나가 전체 흐름이다.
+- LangChain의 `AgentExecutor`, 체인(LCEL), 메모리, 리트리버, 벡터 저장소도 쓰지 않는다. 대화는 요청마다 새로 시작하며 저장하지 않는다.
 
 ## 2. 요청 처리 흐름
 
@@ -139,6 +165,7 @@ Tool 실행 상태: `ok`, `no_data`, `need_unit`, `unavailable`, `error`, `timeo
 - 성공한 Tool 결과마다 백엔드가 출처 ID를 붙인다: 내부 DB `D#`, 뉴스 `N#`, 정책 `P#`, 경제지표 `E#`.
 - LLM은 이 ID로만 근거를 인용할 수 있다. 만들어 낸 ID는 버려지고(`dropped_claims`), 근거 없는 사실·원인은 `unverified`로 내려간다.
 - 답변은 세 갈래로 나뉜다: **확인된 사실**(`confirmedFacts`), **가능한 원인·해석**(`possibleCauses`), **확인할 수 없는 내용**(`unverified`).
+- `possibleCauses`(화면의 "분석·해석" 카드)는 질문이 원인·이유를 묻거나 뉴스·정책·금리 같은 Tool 근거로 뒷받침되는 요인이 있을 때만 채운다. 매수 시점 평가나 단순 시세 조회에서는 비워 두며, 비어 있으면 카드가 표시되지 않는다. 이는 프롬프트 지시이므로 코드가 강제하지는 않는다.
 - 확정하지 못한 값은 추측하지 않고 `null`/미확인으로 둔다. 투자 권유와 미래 가격 예측은 하지 않는다. 이미 일어난 매수에 대한 회고적 평가만 Tool 결과를 근거로 허용한다.
 
 ## 7. 필수 자료 보충 조회
@@ -152,12 +179,33 @@ Tool 실행 상태: `ok`, `no_data`, `need_unit`, `unavailable`, `error`, `timeo
 
 ## 8. 응답의 리포트(report)
 
-[report.py](app/analysis/report.py). 성공한 Tool 결과를 질문 유형에 맞는 **공통 블록**으로 바꿔 프론트가 카드·차트·표로 그린다.
+[report.py](app/analysis/report.py). 성공한 Tool 결과를 **공통 블록**으로 바꿔 프론트가 카드·차트·표로 그린다. 질문 하나에 필요한 근거만 보여주는 것이 원칙이다.
 
 - 블록 종류: `stats`(핵심 지표 카드), `chart`(선+막대, 기준선), `table`, `notes`(한계·주의).
-- 같은 데이터(`data_key`)로 만든 중복 블록은 하나만 남기고(커버리지가 넓은 쪽 우선), 분석 목적이 다른 블록은 유지한다. 최대 10블록 + notes.
-- 금리 + 가격, 전세가율 같은 결합 블록도 만든다.
-- 모든 수치는 Tool 결과에서 가져온 값이다. LLM이 만든 숫자는 들어가지 않는다.
+- 모든 수치는 Tool 결과에서 가져온 값이다. LLM이 만든 숫자는 들어가지 않고, 어떤 블록을 보일지도 LLM이 아니라 코드가 정한다.
+
+**블록 선택 기준 (근거 종류 기반)**
+
+1. 블록마다 주는 근거 종류(`evidence`)를 태그로 단다: `price_trend`, `rent_trend`, `rate_impact`, `jeonse_gap`, `comparison`, `transaction_detail`, `return_summary`, `risk`.
+2. 질문의 논점(`focus_of`)을 코드로 정한다(LLM 호출 없음).
+   - `analyze_purchase`가 있으면 `return_summary`, `price_trend`, `risk`, 전세 승계 정보가 있으면 `jeonse_gap`. 이때 보조 Tool(매매·전세 조회)의 태그는 더하지 않는다.
+   - 그 외에는 호출된 Tool로 정한다: 매매·가격통계 `price_trend`, 전월세 `rent_trend`, 금리 `rate_impact`, 매매+전세 `jeonse_gap`.
+   - 질문 키워드도 더한다: 금리·이자·대출 `rate_impact`, 전세가율·갭 `jeonse_gap`, 지역·주변·비교 `comparison`, 실거래·거래 내역 `transaction_detail`, 추이·추세 `price_trend`.
+3. 논점과 맞는 블록을 먼저 고른다. 논점이 아니어도 데이터가 유의하면(`significant`) 보조 근거로 덧붙인다.
+   - 전후 거래 표: 매수가가 주변 중위값과 ±3% 이상 차이, 또는 가격 순위가 하위 20% 이하·상위 80% 이상
+   - 지역 대비 차트: 지역과 ±3%p 이상 차이
+   - 금리·매매가 겹침 차트: 월별 상관계수 절댓값 0.6 이상
+   - 면적별 표: 면적이 섞여 있을 때
+   - 전세가율 겹침 차트: 전세를 끼고 산 매수 평가일 때
+   - 논점이면 이 기준과 상관없이 보여준다.
+4. 같은 근거를 같은 형태로 두 번 보이지 않는다(먼저 고른 블록이 차지한다). 예: 매수 이후 추이 차트가 있으면 매매 추이 차트는 만들지 않고, 겹침 차트가 있으면 금리 차트는 만들지 않는다.
+
+**최소 데이터 기준과 개수 제한**
+- 추이 차트는 유효한 점이 6개 이상일 때만 만든다(매수 이후 추이는 분기 단위라 4개 이상). 표는 행이 3개 이상일 때만 만든다. 데이터가 적으면 카드의 숫자로 충분하다.
+- 차트 최대 3개, 표 최대 2개, 전체 최대 6개 + notes. 넘치면 논점 일치 블록을 먼저, 그다음 표시 순서(`order`) 순으로 남긴다.
+- 같은 데이터(`data_key`)로 만든 중복 블록은 하나만 남긴다(커버리지가 넓은 쪽 우선).
+
+**한계**: 논점은 Tool 호출 패턴과 단순 키워드로 정해서 의도를 잘못 잡을 수 있다. 단순 사실 질문이라도 매매 데이터를 조회하면 추이 차트가 붙는다.
 
 ## 9. 오류 응답
 
