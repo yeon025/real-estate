@@ -33,7 +33,7 @@ CASES: list[Case] = [
          tools_all_of=[{"get_economic_data"}], blocks_all_of=[{"econ-mortgage_rate-chart"}]),
     Case("rate_vs_price", AMSA, "최근 1년 금리 변화가 매매가에 어떤 영향을 줬어?",
          tools_all_of=[{"get_economic_data"}, {"get_sale_data", "get_price_statistics"}],
-         blocks_all_of=[{"sale-trend"}, {"econ-base_rate-chart", "econ-mortgage_rate-chart"}, {"overlay-rate-price"}],
+         blocks_all_of=[{"sale-trend"}, {"econ-base_rate-chart", "econ-mortgage_rate-chart", "overlay-rate-price"}],
          mention_any=[["단정", "가능성", "영향"]]),
     # --- 원인·정책·공시가격 ---
     Case("cause_last_year", AMSA, "작년에 가격이 오른 이유가 뭐야?",

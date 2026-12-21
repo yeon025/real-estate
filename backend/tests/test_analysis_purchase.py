@@ -205,7 +205,9 @@ async def test_agent_returns_report_and_verdict(db_session):
     result = await AnalysisAgent(llm, ctx, complex_id="PU_T1").run("2023.06.28에 10억 6,000만원에 전세 5억 5,000만원 끼고 샀어. 잘한 선택이야?")
     assert result.answer.verdict == "긍정적"
     blocks = {b["id"]: b for b in result.report["blocks"]}
-    assert result.report["version"] == 2 and "purchase-core" in blocks and "purchase-trend" in blocks
+    assert result.report["version"] == 2 and "purchase-core" in blocks
+    # 데이터가 적은 시드에서는 추이 차트 점이 4개 미만이라 만들지 않고, 매수 평가면 시세 블록도 중복해서 만들지 않는다
+    assert "purchase-trend" not in blocks and "sale-stats" not in blocks
     assert result.report["header"].startswith("2023-06-28 매수")
     assert [i["label"] for i in blocks["purchase-core"]["items"]] == ["매수가", "현재 추정가", "투자금 대비 수익률", "가격 적정성"]
     assert result.warnings == []  # 요약/세부 문구가 단순해 숫자 검증 경고 없음

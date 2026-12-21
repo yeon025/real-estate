@@ -372,7 +372,7 @@ class AnalysisAgent:
         ok_results = [res for r, res in runs if res is not None and r.status == "ok"]
         texts = [answer.summary, answer.detail] + [c.text for c in answer.confirmed_facts + answer.possible_causes]
         warnings += verify_numbers(texts, ok_results, question)
-        report = build_report([(r.name, r.args, res) for r, res in runs if res is not None and r.status == "ok"])
+        report = build_report([(r.name, r.args, res) for r, res in runs if res is not None and r.status == "ok"], question)
         self._log(
             f"분석 완료 | llm_calls={self.llm_calls} | tools={[r.name for r, _ in runs]} | "
             f"followup_calls={self.followup_calls} | time={elapsed_ms}ms"

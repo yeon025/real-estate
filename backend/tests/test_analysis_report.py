@@ -53,7 +53,10 @@ async def test_sale_blocks_have_fixed_structure_and_correct_numbers(db_session):
     chart = blocks["sale-trend"]
     assert chart["type"] == "chart" and [s["key"] for s in chart["series"]] == ["median", "volume"]
     assert chart["y_axes"] == {"left": {"format": "won"}, "right": {"format": "count"}}
-    assert "sale-by-area" in blocks and "sale-recent" in blocks
+    # 면적이 2종뿐인 요약 표는 행이 3개 미만이라 만들지 않는다(카드의 '면적 혼합' 배지로 충분)
+    # 가격 흐름 질문이므로 거래 내역 표는 논점이 아니라 숨긴다
+    assert "sale-by-area" not in blocks and "sale-recent" not in blocks
+    assert "sale-recent" in _by_id(report.build_report([("get_sale_data", {}, r)], "최근 실거래 내역 보여줘"))
     # 내부용 필드는 응답에 노출하지 않는다
     assert all("data_key" not in b and "order" not in b for b in rep["blocks"])
 
@@ -66,8 +69,8 @@ async def test_rent_blocks_for_jeonse_and_wolse(db_session):
     assert [s["key"] for s in jb["jeonse-trend"]["series"]] == ["deposit", "volume"]
     w = await internal_data.get_rent_data(ctx, "월세", "2025-01", "2025-06", 84.97)
     wb = _by_id(report.build_report([("get_rent_data", {}, w)]))
-    assert [s["key"] for s in wb["wolse-trend"]["series"]] == ["deposit", "rent"]
-    assert any(c["key"] == "rent" for c in wb["wolse-recent"]["columns"])
+    assert "wolse-stats" in wb
+    assert "wolse-trend" not in wb  # 월세는 달이 1개뿐이라 추이 차트를 만들지 않는다
 
 
 async def test_overlay_blocks_only_when_both_data_exist(db_session):
@@ -88,7 +91,20 @@ async def test_overlay_blocks_only_when_both_data_exist(db_session):
     assert "원인이라고 단정할 수 없습니다" in both["overlay-rate-price"]["footnote"]
     ratio = both["overlay-jeonse-ratio"]["series"][0]["points"]
     assert len(ratio) == 6 and 45 < ratio[0]["y"] < 55
-    assert "econ-base_rate-chart" in both and "econ-base_rate-stats" in both
+    assert len([b for b in both.values() if b["type"] != "notes"]) <= report.MAX_BLOCKS
+
+
+def test_small_charts_and_tables_are_dropped():
+    pts = lambda n: [{"x": f"2025-{i:02d}", "y": 1, "low": False, "count": 1} for i in range(1, n + 1)]
+    mk_chart = lambda bid, n: {"id": bid, "type": "chart", "title": "t", "purpose": "p", "width": "full", "data_key": bid, "coverage": n, "order": 40, "series": [{"points": pts(n)}]}
+    mk_table = lambda bid, n: {"id": bid, "type": "table", "title": "t", "purpose": "p", "width": "full", "data_key": bid, "coverage": n, "order": 60}
+    original = report._BUILDERS["get_sale_data"]
+    report._BUILDERS["get_sale_data"] = lambda r: [mk_chart("c5", 5), mk_chart("c6", 6), mk_table("t2", 2), mk_table("t3", 3)]
+    try:
+        ids = [b["id"] for b in report.build_report([("get_sale_data", {}, {})])["blocks"]]
+    finally:
+        report._BUILDERS["get_sale_data"] = original
+    assert ids == ["c6", "t3"]
 
 
 def test_dedupe_keeps_wider_range_and_keeps_different_purposes():
@@ -102,7 +118,7 @@ def test_dedupe_keeps_wider_range_and_keeps_different_purposes():
 def test_build_report_caps_blocks_but_keeps_notes_and_returns_none_when_empty():
     assert report.build_report([]) is None
     assert report.build_report([("search_news", {}, {"status": "ok", "items": [], "notes": ["x"]})]) is None
-    many = [{"id": f"b{i}", "type": "chart", "title": "t", "purpose": "p", "width": "full", "data_key": f"k{i}", "coverage": i, "order": 40 + i} for i in range(15)]
+    many = [{"id": f"b{i}", "type": "stats", "title": "t", "purpose": "p", "width": "full", "data_key": f"k{i}", "coverage": 10 + i, "order": 40 + i} for i in range(15)]
     original = report._BUILDERS["get_sale_data"]
     report._BUILDERS["get_sale_data"] = lambda r: many
     try:
@@ -110,7 +126,7 @@ def test_build_report_caps_blocks_but_keeps_notes_and_returns_none_when_empty():
     finally:
         report._BUILDERS["get_sale_data"] = original
     ids = [b["id"] for b in rep["blocks"]]
-    assert len(ids) == report.MAX_BLOCKS + 1 and ids[-1] == "notes" and ids[0] == "b0" and "b14" not in ids
+    assert len(ids) == report.MAX_BLOCKS + 1 and ids[-1] == "notes" and ids[0] == "b0" and "b6" not in ids
 
 
 # --- 보충 조회 -------------------------------------------------------------------------
@@ -163,7 +179,7 @@ async def test_agent_supplements_missing_rate_and_reports_it(db_session, stub_ec
     assert "코드가 보충 조회" in result.tool_runs[1].note
     assert result.followup_calls == 0  # 후속 조사 횟수에 산입하지 않는다
     ids = {b["id"] for b in result.report["blocks"]}
-    assert {"sale-trend", "econ-base_rate-chart", "overlay-rate-price"} <= ids
+    assert {"sale-trend", "overlay-rate-price"} <= ids and "econ-base_rate-chart" not in ids  # 겹침 차트가 금리 선을 포함하므로 중복 차트는 만들지 않는다
 
 
 async def test_agent_does_not_supplement_when_no_tool_was_used(db_session, stub_ecos):
@@ -206,3 +222,28 @@ async def test_agent_supplements_when_llm_used_no_tool_and_did_not_ask(db_sessio
     result = await AnalysisAgent(llm, ctx, complex_id="RP_T1").run("2025년 전세 가격 추이를 알려줘")
     assert result.supplemented == ["get_rent_data"] and result.answer.summary == "전세 추이 정상 답변"
     assert "jeonse-trend" in {b["id"] for b in result.report["blocks"]}
+
+
+def test_focus_follows_tools_and_question_keywords():
+    sale = ("get_sale_data", {}, {})
+    assert report.focus_of([sale], "") == {"price_trend"}
+    assert "rate_impact" in report.focus_of([sale], "금리가 영향을 줬어?")
+    purchase = ("analyze_purchase", {}, {"inputs": {"jeonse_deposit": 50000}})
+    assert report.focus_of([purchase, sale], "") == {"return_summary", "price_trend", "risk", "jeonse_gap"}
+    no_gap = ("analyze_purchase", {}, {"inputs": {"jeonse_deposit": None}})
+    assert "jeonse_gap" not in report.focus_of([no_gap], "")
+
+
+def test_select_blocks_prefers_focus_hides_unrelated_and_keeps_significant_aux():
+    mk = lambda bid, typ, tags, order, sig=False: {"id": bid, "type": typ, "evidence": tags, "significant": sig, "order": order}
+    blocks = [
+        mk("core", "stats", ["return_summary", "price_trend"], 10),
+        mk("trend", "chart", ["price_trend"], 12),
+        mk("sale-trend", "chart", ["price_trend"], 40),  # 같은 근거·같은 형태: 먼저 고른 trend가 차지한다
+        mk("nearby", "table", ["transaction_detail"], 13, sig=False),  # 논점도 아니고 유의하지도 않음
+        mk("district", "chart", ["comparison"], 14, sig=True),  # 논점은 아니지만 유의함
+        mk("rate", "chart", ["rate_impact"], 30, sig=False),
+    ]
+    ids = lambda f: [b["id"] for b in report.select_blocks(blocks, f)]
+    assert ids({"return_summary", "price_trend"}) == ["core", "trend", "district"]
+    assert ids({"return_summary", "price_trend", "rate_impact", "transaction_detail"}) == ["core", "trend", "nearby", "district", "rate"]
