@@ -1,0 +1,73 @@
+name: Deploy backend to Cloud Run
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation에 필요
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  REPOSITORY: ${{ vars.ARTIFACT_REGISTRY_REPO }}
+  SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.ARTIFACT_REGISTRY_REPO }}/${{ vars.CLOUD_RUN_SERVICE }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-backend
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ vars.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Ensure Artifact Registry repository exists
+        run: |
+          gcloud artifacts repositories describe "${{ vars.ARTIFACT_REGISTRY_REPO }}" \
+            --location="${{ vars.GCP_REGION }}" >/dev/null 2>&1 || \
+          gcloud artifacts repositories create "${{ vars.ARTIFACT_REGISTRY_REPO }}" \
+            --repository-format=docker \
+            --location="${{ vars.GCP_REGION }}" \
+            --description="apt-analytics backend images"
+
+      - name: Build image
+        working-directory: backend
+        run: docker build -t "${{ env.IMAGE }}:${{ github.sha }}" -t "${{ env.IMAGE }}:latest" .
+
+      - name: Push image
+        run: |
+          docker push "${{ env.IMAGE }}:${{ github.sha }}"
+          docker push "${{ env.IMAGE }}:latest"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "${{ vars.CLOUD_RUN_SERVICE }}" \
+            --image="${{ env.IMAGE }}:${{ github.sha }}" \
+            --region="${{ vars.GCP_REGION }}" \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8080 \
+            --set-env-vars="VWORLD_DOMAIN=${{ vars.VWORLD_DOMAIN }},GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }},GOOGLE_REDIRECT_URI=${{ vars.GOOGLE_REDIRECT_URI }},FRONTEND_URL=${{ vars.FRONTEND_URL }},ADMIN_EMAILS=${{ vars.ADMIN_EMAILS }},LLM_PROVIDER=${{ vars.LLM_PROVIDER }},LLM_MODEL=${{ vars.LLM_MODEL }},LLM_FALLBACK_MODEL=${{ vars.LLM_FALLBACK_MODEL }},NAVER_CLIENT_ID=${{ vars.NAVER_CLIENT_ID }},LOG_LEVEL=${{ vars.LOG_LEVEL }}" \
+            --set-secrets="MOLIT_SERVICE_KEY=MOLIT_SERVICE_KEY:latest,VWORLD_API_KEY=VWORLD_API_KEY:latest,DATABASE_URL=DATABASE_URL:latest,JWT_SECRET=JWT_SECRET:latest,GOOGLE_CLIENT_SECRET=GOOGLE_CLIENT_SECRET:latest,LLM_API_KEY=LLM_API_KEY:latest,NAVER_CLIENT_SECRET=NAVER_CLIENT_SECRET:latest,ECOS_API_KEY=ECOS_API_KEY:latest"
