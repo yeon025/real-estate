@@ -46,7 +46,11 @@ function toDisplayTransaction(tx: ApiTransaction): Transaction {
   }
 }
 
-function buildMetrics(labels: MetricLabels, valueFmt: (v: number | null) => string, stats: ApiStats | null) {
+function buildMetrics(
+  labels: MetricLabels,
+  valueFmt: (v: number | null) => string,
+  stats: ApiStats | null,
+): { label: string; value: string; meta?: string }[] {
   return [
     { label: labels.avg, value: stats ? valueFmt(stats.avg) : '-' },
     { label: labels.median, value: stats ? valueFmt(stats.median) : '-' },

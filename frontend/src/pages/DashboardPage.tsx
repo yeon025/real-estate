@@ -29,6 +29,11 @@ function toDisplayTransaction(tx: ApiTransaction): Transaction {
     deposit: tx.deposit != null ? formatWon(tx.deposit) : '-',
     rent: tx.rent != null ? `${tx.rent}만` : '-',
     amount: tx.amount != null ? formatWon(tx.amount) : '-',
+    dealingType: tx.dealingType,
+    cancelled: tx.cancelled,
+    cancelledDate: tx.cancelledDate,
+    contractType: tx.contractType,
+    contractTerm: tx.contractTerm,
   }
 }
 

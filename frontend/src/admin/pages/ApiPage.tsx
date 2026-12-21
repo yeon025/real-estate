@@ -6,7 +6,10 @@ import { getExternalApis, testExternalApi, type ExternalApiStat, type ExternalAp
 import { formatDateTime } from '../format'
 import type { JobKind } from '../types'
 
-const API_NAMES: Record<JobKind, string> = {
+// rematch(재매칭)는 외부 API 호출이 아니라 내부 작업이라 이 페이지 목록에서 뺀다.
+type ExternalApiKind = Exclude<JobKind, 'rematch'>
+
+const API_NAMES: Record<ExternalApiKind, string> = {
   sale: '국토교통부 아파트 매매 실거래가 API',
   rent: '국토교통부 아파트 전월세 실거래가 API',
   complex_list: '국토교통부 공동주택 단지 목록 API',
@@ -14,7 +17,7 @@ const API_NAMES: Record<JobKind, string> = {
   official_price: '브이월드 공동주택가격 속성정보 API',
 }
 
-const API_PROVIDER: Record<JobKind, string> = {
+const API_PROVIDER: Record<ExternalApiKind, string> = {
   sale: 'MINISTRY OF LAND',
   rent: 'MINISTRY OF LAND',
   complex_list: 'MINISTRY OF LAND',
@@ -22,12 +25,12 @@ const API_PROVIDER: Record<JobKind, string> = {
   official_price: 'VWORLD',
 }
 
-const ALL_KINDS: JobKind[] = ['sale', 'rent', 'complex_list', 'complex_info', 'official_price']
+const ALL_KINDS: ExternalApiKind[] = ['sale', 'rent', 'complex_list', 'complex_info', 'official_price']
 
 export function ApiPage() {
   const [stats, setStats] = useState<Record<string, ExternalApiStat>>({})
   const [loading, setLoading] = useState(true)
-  const [testing, setTesting] = useState<JobKind | null>(null)
+  const [testing, setTesting] = useState<ExternalApiKind | null>(null)
   const [testResults, setTestResults] = useState<Record<string, ExternalApiTestResult>>({})
 
   const load = () => {
@@ -39,7 +42,7 @@ export function ApiPage() {
 
   useEffect(load, [])
 
-  const runTest = async (kind: JobKind) => {
+  const runTest = async (kind: ExternalApiKind) => {
     setTesting(kind)
     try {
       const result = await testExternalApi(kind)
