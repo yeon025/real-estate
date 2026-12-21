@@ -133,7 +133,7 @@ export function TransactionTable({
         </table>
       </div>
       {onPageChange && (
-        <div className="flex items-center justify-between border-t border-border-3 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border-3 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-text-tertiary">페이지당</span>
             <div className="relative">

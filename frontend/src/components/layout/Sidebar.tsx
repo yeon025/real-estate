@@ -88,7 +88,7 @@ export function Sidebar() {
                 key={apt.id}
                 className={clsx('group flex h-12 w-full items-center rounded-md px-2.5', active && 'bg-[#171e29]')}
               >
-                <button type="button" onClick={() => handleSelect(index)} className="flex flex-1 items-center gap-2.5 text-left">
+                <button type="button" data-close-drawer onClick={() => handleSelect(index)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                   <span
                     className={clsx(
                       'size-1.5 shrink-0 rounded-full',
@@ -109,7 +109,7 @@ export function Sidebar() {
                     void removeFavorite(apt.id)
                   }}
                   aria-label={`${apt.name} 관심 아파트 삭제`}
-                  className="shrink-0 rounded p-1 text-text-muted opacity-0 hover:text-accent-red group-hover:opacity-100"
+                  className="shrink-0 rounded p-1 text-text-muted hover:text-accent-red md:opacity-0 md:group-hover:opacity-100"
                 >
                   <Icon name="close" size={14} />
                 </button>
@@ -119,6 +119,7 @@ export function Sidebar() {
         </div>
         <button
           type="button"
+          data-close-drawer
           onClick={() => openSearchModal()}
           className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[#344052] text-[11px] text-text-secondary hover:border-accent-blue hover:text-accent-blue"
         >
@@ -131,6 +132,7 @@ export function Sidebar() {
         {user?.role === 'admin' && (
           <button
             type="button"
+            data-close-drawer
             onClick={() => navigate('/admin/dashboard')}
             className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-surface-3"
           >
@@ -140,6 +142,7 @@ export function Sidebar() {
         )}
         <button
           type="button"
+          data-close-drawer
           onClick={openLogoutModal}
           className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-surface-3"
         >

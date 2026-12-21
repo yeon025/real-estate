@@ -17,8 +17,8 @@ export function HeaderShell({
         className,
       )}
     >
-      <div className="flex items-center gap-3.5">{left}</div>
-      <div className="flex items-center gap-3.5">{right}</div>
+      <div className="flex min-w-0 items-center gap-3">{left}</div>
+      <div className="flex shrink-0 items-center gap-3.5">{right}</div>
     </header>
   )
 }

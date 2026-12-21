@@ -27,7 +27,7 @@ interface CardHeaderProps {
 
 export function CardHeader({ eyebrow, title, right }: CardHeaderProps) {
   return (
-    <div className="flex h-[54px] min-h-[54px] items-center justify-between border-b border-border-2 px-4">
+    <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-2 px-4 py-2">
       <div>
         <p className="text-[9px] font-bold tracking-[1.5px] text-text-muted">{eyebrow}</p>
         <p className="pt-1 text-[15px] font-semibold text-text-primary">{title}</p>

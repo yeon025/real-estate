@@ -13,6 +13,7 @@ export interface SidebarNavItem {
 
 export function SidebarShell({
   position = 'static',
+  className,
   subtitle,
   sectionLabel,
   navItems,
@@ -20,6 +21,7 @@ export function SidebarShell({
   children,
 }: {
   position?: 'static' | 'fixed'
+  className?: string
   subtitle: string
   sectionLabel: string
   navItems: SidebarNavItem[]
@@ -30,7 +32,8 @@ export function SidebarShell({
     <aside
       className={clsx(
         'flex w-[244px] shrink-0 flex-col border-r border-border-1 bg-surface-1',
-        position === 'fixed' ? 'fixed inset-y-0 left-0 z-40' : 'h-screen',
+        position === 'fixed' ? 'fixed inset-y-0 left-0 z-40 overflow-y-auto' : 'h-dvh overflow-y-auto',
+        className,
       )}
     >
       <div className="flex h-[76px] items-center gap-3 border-b border-border-1 px-5">
