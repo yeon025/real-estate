@@ -67,7 +67,7 @@ export function PriceLineChart({
         title={title}
         right={<PillTabs options={['6M', '1Y', '3Y', '5Y', '10Y']} value={range} onChange={handleRangeChange} />}
       />
-      <div className="flex items-center justify-between px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-y-1.5 px-4 py-2.5">
         <div className="flex items-center gap-1.5">
           <LegendToggle color="#60a5fa" label="매매" active={visible.sale} onToggle={() => setVisible((v) => ({ ...v, sale: !v.sale }))} />
           <LegendToggle color="#2dd4bf" label="전세" active={visible.jeonse} onToggle={() => setVisible((v) => ({ ...v, jeonse: !v.jeonse }))} />

@@ -256,22 +256,22 @@ export function TransactionsPage() {
 
   return (
     <AppShell>
-      <div className="flex items-end justify-between pb-2 pt-1">
+      <div className="flex flex-col items-start gap-3 pb-2 pt-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[9px] font-bold tracking-[1.5px] text-[#5987bd]">TRANSACTION ANALYTICS</p>
           <h1 className="pt-1.5 text-[24px] font-semibold text-text-primary">실거래가 분석</h1>
           <p className="pt-1 text-[12px] text-text-tertiary">계약별 실거래와 월별 가격 통계를 비교합니다.</p>
         </div>
-        <div className="flex flex-col items-end gap-1.5">
+        <div className="flex max-w-full flex-col items-start gap-1.5 sm:items-end">
           <span className="text-[11px] text-text-tertiary">전용면적</span>
-          <div className="flex gap-0.5 rounded-lg border border-border-1 bg-surface-3 p-1">
+          <div className="scroll-hover flex max-w-full gap-0.5 overflow-x-auto rounded-lg border border-border-1 bg-surface-3 p-1">
             {areaOptions.map((a) => (
               <button
                 key={a}
                 type="button"
                 onClick={() => setArea(a)}
                 className={clsx(
-                  'min-w-[52px] rounded px-2.5 py-1.5 text-[12px]',
+                  'min-w-[52px] shrink-0 rounded px-2.5 py-1.5 text-[12px]',
                   area === a ? 'bg-[#26364b] text-[#8cc0ff]' : 'text-text-tertiary',
                 )}
               >
@@ -286,7 +286,7 @@ export function TransactionsPage() {
 
       {dealType === '월세' ? (
         <>
-          <div className="grid grid-cols-5 gap-2.5 pt-3">
+          <div className="grid grid-cols-2 gap-2.5 pt-3 md:grid-cols-3 lg:grid-cols-5">
             {buildRentMetrics(depositStats, stats).map((m) => (
               <SimpleMetric key={m.label} {...m} />
             ))}
@@ -318,7 +318,7 @@ export function TransactionsPage() {
         </>
       ) : (
         <>
-          <div className="grid grid-cols-5 gap-2.5 pt-3">
+          <div className="grid grid-cols-2 gap-2.5 pt-3 md:grid-cols-3 lg:grid-cols-5">
             {metrics.map((m) => (
               <SimpleMetric key={m.label} {...m} />
             ))}

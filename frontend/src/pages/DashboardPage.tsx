@@ -161,7 +161,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2.5 pt-4">
+      <div className="grid grid-cols-2 gap-2.5 pt-4 lg:grid-cols-4">
         {loading
           ? Array.from({ length: 3 }).map((_, i) => <MetricCard key={i} label="불러오는 중..." value="-" dot="bg-[#3e495a]" />)
           : summary.map((card) => <MetricCard key={card.label} {...card} />)}
@@ -172,7 +172,7 @@ export function DashboardPage() {
         <PriceLineChart title="가격 추이" data={priceChartData} range={range} onRangeChange={setRange} />
       </div>
 
-      <div className="grid grid-cols-[1fr_280px] gap-2.5 pt-2.5">
+      <div className="grid grid-cols-1 gap-2.5 pt-2.5 lg:grid-cols-[minmax(0,1fr)_280px]">
         <VolumeBarChart dataByType={volumeByType} />
         <OfficialValueBarChart data={officialChartData} compact />
       </div>

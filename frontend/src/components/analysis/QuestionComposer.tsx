@@ -44,7 +44,7 @@ export function QuestionComposer({ running, onSubmit, onCancel }: Props) {
         placeholder="이 단지에 대해 궁금한 점을 물어보세요. (Ctrl+Enter로 전송)"
         className="w-full resize-none rounded-md border border-border-1 bg-surface-1 p-3 text-[13px] text-text-primary placeholder:text-text-muted focus:border-accent-blue focus:outline-none disabled:opacity-60"
       />
-      <div className="flex items-center justify-between gap-3 pt-2.5">
+      <div className="flex flex-col gap-3 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5">
           {SUGGESTIONS.map((s) => (
             <button
@@ -58,7 +58,7 @@ export function QuestionComposer({ running, onSubmit, onCancel }: Props) {
             </button>
           ))}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2">
           <span className="text-[11px] text-text-muted">
             {trimmed.length}/{QUESTION_MAX}
           </span>

@@ -95,7 +95,12 @@ function Stat({ item }: { item: StatItem }) {
 }
 
 function StatsView({ block }: { block: StatsBlock }) {
-  const cols = block.items.length >= 4 ? 'grid-cols-4' : block.items.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+  const cols =
+    block.items.length >= 4
+      ? 'grid-cols-2 md:grid-cols-4'
+      : block.items.length === 3
+        ? 'grid-cols-2 md:grid-cols-3'
+        : 'grid-cols-2'
   return (
     <div className="flex flex-col gap-1.5">
       {block.purpose !== '매수 평가' && <p className="text-[12px] font-semibold text-text-secondary">{block.title}</p>}
@@ -340,7 +345,7 @@ export function ReportView({ report }: { report: Report }) {
       </div>
       {layout(report.blocks).map((row) =>
         row.length === 2 ? (
-          <div key={row[0].id} className="grid grid-cols-2 gap-2.5">
+          <div key={row[0].id} className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {row.map((b) => (
               <BlockView key={b.id} block={b} />
             ))}

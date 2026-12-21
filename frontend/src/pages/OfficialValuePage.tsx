@@ -230,9 +230,9 @@ export function OfficialValuePage() {
             </FilterBar>
           </div>
 
-          <div className="grid grid-cols-[2fr_1fr] gap-2.5 pt-3 pb-4">
-            <div ref={leftColRef} className="flex flex-col gap-2.5">
-              <div className="grid grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 pt-3 pb-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div ref={leftColRef} className="flex min-w-0 flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 {metrics.map((m) => (
                   <SimpleMetric key={m.label} {...m} />
                 ))}
