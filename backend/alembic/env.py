@@ -23,7 +23,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# configparser(ConfigParser)는 %를 보간 문법으로 해석하므로, URL에 퍼센트 인코딩된
+# 비밀번호(예: %21)가 들어 있으면 %를 %%로 이스케이프해야 ValueError가 나지 않는다.
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
