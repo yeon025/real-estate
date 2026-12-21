@@ -16,7 +16,6 @@ env:
   REGION: asia-northeast3
   REPOSITORY: apt-analytics
   SERVICE: apt-analytics-backend
-  IMAGE: asia-northeast3-docker.pkg.dev/apt-analytics/apt-analytics/apt-analytics-backend
 
 jobs:
   deploy:
@@ -25,6 +24,8 @@ jobs:
     concurrency:
       group: deploy-backend
       cancel-in-progress: false
+    env:
+      IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE }}
 
     steps:
       - name: Checkout
