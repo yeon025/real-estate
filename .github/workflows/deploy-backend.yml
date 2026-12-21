@@ -24,12 +24,13 @@ jobs:
     concurrency:
       group: deploy-backend
       cancel-in-progress: false
-    env:
-      IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set image reference
+        run: echo "IMAGE=${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE }}" >> "$GITHUB_ENV"
 
       - name: Authenticate to GCP (Service Account key)
         uses: google-github-actions/auth@v2
