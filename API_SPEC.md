@@ -26,9 +26,9 @@
 | `/official-value`  | 공시가격 분석 (동/호별 연도 추이)                                    | `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history`, `GET`/`PUT /api/complexes/{complex_id}/official-price/preferred-unit`          |
 | `/admin`           | `/admin/dashboard`로 리다이렉트                                      | -                                                                                                                                                                                                |
 | `/admin/dashboard` | 관리자 대시보드 (수집 현황 요약)                                     | `GET /api/admin/datasets`, `GET /api/admin/external-apis`, `GET /api/admin/jobs`                                                                                                                 |
-| `/admin/status`    | 데이터 현황 (종류별 저장 건수/최신화 시각)                           | `GET /api/admin/datasets`                                                                                                                                                                        |
+| `/admin/status`    | 데이터 현황 (서울 구별 지도/표, 구 상세 월별 저장 현황)             | `GET /api/admin/coverage/summary`, `GET /api/admin/coverage/{sgg_cd}/months`, `GET /api/admin/jobs` (구 상세의 최근 작업)       |
 | `/admin/collect`   | 데이터 수집 실행 UI (call → apply 흐름)                              | `POST /api/admin/collect/{kind}/call`, `POST /api/admin/collect/apply`                                                                                                                           |
-| `/admin/history`   | 수집 이력 조회/재시도                                                | `GET /api/admin/jobs`, `GET /api/admin/jobs/{job_id}`, `POST /api/admin/collect/{kind}/call` (재시도)                                                                                            |
+| `/admin/history`   | 수집 이력 조회/재시도                                                | `GET /api/admin/jobs`, `GET /api/admin/jobs/{job_id}`, `POST /api/admin/collect/{kind}/call` (재시도)                            |
 | `/admin/api`       | 외부 API 연결 상태/테스트                                            | `GET /api/admin/external-apis`, `POST /api/admin/external-apis/{kind}/test`                                                                                                                      |
 | `/admin/settings`  | 관리자 프로필 · 알림 설정                                            | `GET /api/admin/profile`, `GET /api/admin/notification-settings`, `PATCH /api/admin/notification-settings`                                                                                       |
 | `*` (그 외 전부)   | `/login`으로 리다이렉트                                              | -                                                                                                                                                                                                |
@@ -457,7 +457,9 @@ Response `200`
 
 ### `GET /api/admin/jobs`
 
-Query: `kind`, `state`, `page` (기본 1), `size` (기본 20) — 전부 선택
+Query: `kind`, `state`, `sgg` (시군구 코드 5자리), `page` (기본 1), `size` (기본 20) — 전부 선택
+
+`sggCd`/`dealYmd`는 작업의 `request_params`(lawd_cd·sigungu_code·sgg_cd, deal_ymd)에서 뽑은 대상 지역·월이며, 해당 값이 없는 작업(단지 상세 등)은 `null`.
 
 Response `200`
 
@@ -469,6 +471,8 @@ Response `200`
       "kind": "sale",
       "method": "수동",
       "state": "success",
+      "sggCd": "11680",
+      "dealYmd": "202409",
       "httpStatus": 200,
       "requestedCount": 224,
       "addedCount": 47,
@@ -479,6 +483,51 @@ Response `200`
       "respondedAt": "..."
     }
   ]
+}
+```
+
+---
+
+### `GET /api/admin/coverage/summary`
+
+서울(`11` 접두사) 시군구별로 DB에 실제 저장된 데이터와 마지막 수집 시도를 돌려준다. `/admin/status`(데이터 현황)의 지도/표가 사용한다.
+
+Response `200`
+
+```json
+{
+  "sidoPrefix": "11",
+  "toYm": "202612",
+  "districts": [
+    {
+      "sggCd": "11680",
+      "sale": {
+        "storedCount": 1234, "rangeFrom": "202301", "rangeTo": "202609",
+        "lastCollectedAt": "...", "unmatchedCount": 12,
+        "lastJob": { "state": "success", "requestedAt": "..." }
+      },
+      "rent": { "...": "sale과 같은 형태" },
+      "complex": { "storedCount": 80, "lastCollectedAt": "...", "lastJob": { "state": "failed", "requestedAt": "..." } }
+    }
+  ]
+}
+```
+
+- 데이터도 수집 시도도 없는 종류는 키 자체가 없다. 시도만 있고 저장된 데이터가 없으면 `storedCount: 0`과 `lastJob`만 있다.
+- `toYm`: 이번 달.
+- `unmatchedCount`: 단지와 연결되지 않은 거래 수. `lastJob`은 종류별(sale/rent/complex_list) 가장 최근 시도.
+
+### `GET /api/admin/coverage/{sgg_cd}/months`
+
+한 시군구의 월별 저장 건수.
+
+Response `200`
+
+```json
+{
+  "sggCd": "11680",
+  "sale": [{ "ym": "202401", "count": 210, "lastCollectedAt": "..." }],
+  "rent": [{ "ym": "202401", "count": 480, "lastCollectedAt": "..." }]
 }
 ```
 

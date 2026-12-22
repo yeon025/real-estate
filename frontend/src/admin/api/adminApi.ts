@@ -23,10 +23,11 @@ export function getDatasets() {
   return apiFetch<DatasetsResponse>('/api/admin/datasets')
 }
 
-export function getJobs(params: { kind?: JobKind; state?: JobState; page?: number; size?: number } = {}) {
+export function getJobs(params: { kind?: JobKind; state?: JobState; sgg?: string; page?: number; size?: number } = {}) {
   const q = new URLSearchParams()
   if (params.kind) q.set('kind', params.kind)
   if (params.state) q.set('state', params.state)
+  if (params.sgg) q.set('sgg', params.sgg)
   q.set('page', String(params.page ?? 1))
   q.set('size', String(params.size ?? 20))
   return apiFetch<{ items: JobSummary[] }>(`/api/admin/jobs?${q.toString()}`)
@@ -129,4 +130,42 @@ export function updateNotificationSettings(body: NotificationSettings) {
     method: 'PATCH',
     body: JSON.stringify(body),
   })
+}
+
+export interface CoverageDataset {
+  storedCount: number
+  rangeFrom?: string
+  rangeTo?: string
+  lastCollectedAt: string | null
+  unmatchedCount?: number
+  lastJob?: { state: JobState; requestedAt: string }
+}
+
+export interface CoverageDistrict {
+  sggCd: string
+  sale?: CoverageDataset
+  rent?: CoverageDataset
+  complex?: CoverageDataset
+}
+
+export interface CoverageSummary {
+  sidoPrefix: string
+  toYm: string
+  districts: CoverageDistrict[]
+}
+
+export function getCoverageSummary() {
+  return apiFetch<CoverageSummary>('/api/admin/coverage/summary')
+}
+
+export interface CoverageMonth {
+  ym: string
+  count: number
+  lastCollectedAt: string | null
+}
+
+export function getCoverageMonths(sggCd: string) {
+  return apiFetch<{ sggCd: string; sale: CoverageMonth[]; rent: CoverageMonth[] }>(
+    `/api/admin/coverage/${encodeURIComponent(sggCd)}/months`,
+  )
 }

@@ -202,3 +202,53 @@ async def test_official_price_units_rejects_complex_without_address(client, db_s
     res = await client.get(f"/api/complexes/{complex_a.kapt_code}/official-price/units")
     assert res.status_code == 422
     assert res.json()["detail"]["code"] == "PNU_UNAVAILABLE"
+
+
+async def test_coverage_summary_and_months(client, db_session):
+    from datetime import datetime, timezone
+
+    from app.db.models import CollectionJob, RentTransaction
+
+    admin = await make_user(db_session, email="coverage-admin@example.com", role="admin")
+    headers = auth_headers(admin)
+    code = "11999"  # 실제 서울 구 코드와 겹치지 않는 테스트용 코드
+
+    def sale(day: int, month: int, amount: int) -> SaleTransaction:
+        return SaleTransaction(
+            apt_nm="테스트", sgg_cd=code, umd_nm="동", jibun="1", floor=1, deal_year=2025, deal_month=month,
+            deal_day=day, deal_amount=amount, raw_response={},
+        )
+
+    db_session.add_all([sale(1, 1, 100), sale(2, 1, 200), sale(3, 3, 300)])
+    db_session.add(
+        RentTransaction(
+            apt_nm="테스트", sgg_cd=code, deal_year=2025, deal_month=2, deal_day=1, deposit=1, monthly_rent=0,
+            raw_response={},
+        )
+    )
+    db_session.add(
+        CollectionJob(
+            kind="sale", state="failed", request_params={"lawd_cd": code, "deal_ymd": "202504"},
+            requested_at=datetime.now(timezone.utc),
+        )
+    )
+    await db_session.commit()
+
+    res = await client.get("/api/admin/coverage/summary", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["toYm"]
+    d = next(x for x in body["districts"] if x["sggCd"] == code)
+    assert d["sale"]["storedCount"] == 3
+    assert (d["sale"]["rangeFrom"], d["sale"]["rangeTo"]) == ("202501", "202503")
+    assert d["sale"]["unmatchedCount"] == 3
+    assert d["sale"]["lastJob"]["state"] == "failed"
+    assert d["rent"]["storedCount"] == 1
+
+    months = (await client.get(f"/api/admin/coverage/{code}/months", headers=headers)).json()
+    assert [(m["ym"], m["count"]) for m in months["sale"]] == [("202501", 2), ("202503", 1)]
+    assert [m["ym"] for m in months["rent"]] == ["202502"]
+
+    jobs = (await client.get(f"/api/admin/jobs?sgg={code}", headers=headers)).json()["items"]
+    assert len(jobs) == 1 and jobs[0]["sggCd"] == code and jobs[0]["dealYmd"] == "202504"
+

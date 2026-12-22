@@ -7,6 +7,8 @@ export interface JobSummary {
   kind: JobKind
   method: string
   state: JobState
+  sggCd: string | null
+  dealYmd: string | null
   httpStatus: number | null
   requestedCount: number | null
   addedCount: number | null

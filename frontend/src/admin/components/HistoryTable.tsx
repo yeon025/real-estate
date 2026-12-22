@@ -5,7 +5,9 @@ import { AdminPanel, AdminPanelHead } from './AdminPanel'
 import { StateBadge } from './StateBadge'
 import { getJobs } from '../api/adminApi'
 import { formatCount, formatDateTime, formatDuration } from '../format'
+import { formatYm } from '../coverage'
 import { JOB_KIND_META } from '../meta'
+import { findDistrictLabel } from '../regionCodes'
 import type { JobKind, JobState, JobSummary } from '../types'
 
 export function HistoryTable({
@@ -79,12 +81,13 @@ export function HistoryTable({
         }
       />
       <div className="scroll-hover overflow-x-auto">
-        <table className="w-full min-w-[945px] border-collapse text-[11px]">
+        <table className="w-full min-w-[1040px] border-collapse text-[11px]">
           <thead>
             <tr>
               {!compact && <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">실행 ID</th>}
               <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">실행 시각</th>
               <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">데이터 종류</th>
+              <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">대상 지역·월</th>
               <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">수집 방식</th>
               <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">요청</th>
               <th className="whitespace-nowrap bg-[#111721] px-[16px] py-2.5 text-left text-[10px] font-semibold text-[#5d697b]">신규 저장</th>
@@ -98,7 +101,7 @@ export function HistoryTable({
           <tbody>
             {!loading && jobs.length === 0 && (
               <tr>
-                <td colSpan={compact ? 9 : 11} className="h-[88px] border-t border-[#222a35] text-center text-[#5f6a7c]">
+                <td colSpan={compact ? 10 : 12} className="h-[88px] border-t border-[#222a35] text-center text-[#5f6a7c]">
                   수집 이력이 없습니다.
                 </td>
               </tr>
@@ -121,6 +124,10 @@ export function HistoryTable({
                     />
                     {JOB_KIND_META[job.kind].short}
                   </span>
+                </td>
+                <td className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#8b96a7]">
+                  {job.sggCd ? (findDistrictLabel(job.sggCd)?.replace(/^\S+ /, '') ?? job.sggCd) : '-'}
+                  {job.dealYmd ? ` · ${formatYm(job.dealYmd)}` : ''}
                 </td>
                 <td className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px]">
                   <span className={clsx('rounded border px-1.5 py-1 text-[10px]', job.method === '자동' ? 'border-[#2f4a69] text-[#7aaee9]' : 'border-[#3d4653] text-[#8f99a8]')}>

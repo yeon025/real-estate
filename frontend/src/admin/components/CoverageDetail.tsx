@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import clsx from 'clsx'
+import { AdminPanel, AdminPanelHead } from './AdminPanel'
+import { AdminIcon } from './AdminIcon'
+import { StateBadge } from './StateBadge'
+import { getCoverageMonths, getJobs, type CoverageDistrict, type CoverageMonth } from '../api/adminApi'
+import { formatDateTime } from '../format'
+import { formatYm, nextYm } from '../coverage'
+import { DATASET_GROUP_META, JOB_KIND_META } from '../meta'
+import { findDistrictLabel } from '../regionCodes'
+import type { JobSummary } from '../types'
+
+interface Props {
+  code: string
+  district: CoverageDistrict | undefined
+  toYm: string
+  onClose: () => void
+}
+
+// 전월세 실거래 공개는 2011년부터라서 그래프도 이 달부터 그린다.
+const RENT_START_YM = '201101'
+
+function monthRange(from: string, to: string): string[] {
+  const out: string[] = []
+  for (let ym = from; ym <= to && out.length < 240; ym = nextYm(ym)) out.push(ym)
+  return out
+}
+
+export function CoverageDetail({ code, district, toYm, onClose }: Props) {
+  const navigate = useNavigate()
+  const [months, setMonths] = useState<{ sale: CoverageMonth[]; rent: CoverageMonth[] } | null>(null)
+  const [jobs, setJobs] = useState<JobSummary[]>([])
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setMonths(null)
+    setError(false)
+    getCoverageMonths(code)
+      .then((res) => !cancelled && setMonths(res))
+      .catch(() => !cancelled && setError(true))
+    getJobs({ sgg: code, size: 5 })
+      .then((res) => !cancelled && setJobs(res.items))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [code])
+
+  const label = findDistrictLabel(code) ?? code
+
+  return (
+    <AdminPanel>
+      <AdminPanelHead
+        eyebrow="DISTRICT DETAIL"
+        title={label}
+        right={
+          <button type="button" onClick={onClose} className="rounded border border-border-4 px-2 py-1 text-[11px] text-[#8b96a7] hover:bg-[#19212c]">
+            닫기
+          </button>
+        }
+      />
+      <div className="space-y-5 p-[18px]">
+        {error && <p className="text-[12px] text-accent-red">월별 데이터를 불러오지 못했습니다.</p>}
+        {!months && !error && <p className="text-[12px] text-text-tertiary">불러오는 중...</p>}
+        {months && (
+          <>
+            <MonthBars title="매매" color={DATASET_GROUP_META.sale.color} data={months.sale} toYm={toYm} />
+            <MonthBars title="전월세" color={DATASET_GROUP_META.rent.color} data={months.rent} toYm={toYm} startYm={RENT_START_YM} />
+          </>
+        )}
+
+        <div className="grid grid-cols-3 gap-2 text-[11px] text-[#8b96a7]">
+          <Stat label="등록 단지" value={district?.complex ? `${district.complex.storedCount.toLocaleString()}개` : '없음'} />
+          <Stat label="매매 미연결" value={district?.sale ? `${(district.sale.unmatchedCount ?? 0).toLocaleString()}건` : '-'} />
+          <Stat label="전월세 미연결" value={district?.rent ? `${(district.rent.unmatchedCount ?? 0).toLocaleString()}건` : '-'} />
+        </div>
+
+        <div>
+          <span className="mb-2 block text-[10px] font-bold tracking-wide text-[#647085]">최근 작업</span>
+          {jobs.length === 0 ? (
+            <p className="text-[12px] text-text-tertiary">이 구의 수집 작업이 없습니다.</p>
+          ) : (
+            <ul className="divide-y divide-[#222a35] text-[11px]">
+              {jobs.map((j) => (
+                <li key={j.id} className="flex items-center justify-between gap-2 py-2">
+                  <span className="text-[#b4bdca]">
+                    {JOB_KIND_META[j.kind].short}
+                    {j.dealYmd ? ` ${formatYm(j.dealYmd)}` : ''}
+                  </span>
+                  <span className="text-[#6c788b]">{formatDateTime(j.requestedAt)}</span>
+                  <StateBadge state={j.state} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => navigate('/admin/collect')}
+          className="flex h-[37px] w-full items-center justify-center gap-1.5 rounded-md border border-[#344255] text-[11px] text-[#89b9f3] hover:border-[#5486bf] hover:bg-[#182538]"
+        >
+          <AdminIcon name="download" size={16} /> 데이터 수집으로 이동
+        </button>
+      </div>
+    </AdminPanel>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-border-3 bg-surface-3 p-2">
+      <span className="block text-[10px] text-[#616d80]">{label}</span>
+      <strong className="mt-1 block text-[12px] font-medium text-[#aeb7c4]">{value}</strong>
+    </div>
+  )
+}
+
+function MonthBars({ title, color, data, toYm, startYm }: { title: string; color: string; data: CoverageMonth[]; toYm: string; startYm?: string }) {
+  const byYm = new Map(data.map((m) => [m.ym, m]))
+  const max = Math.max(1, ...data.map((m) => m.count))
+  const first = data.length ? data[0].ym : null
+  const last = data.length ? data[data.length - 1].ym : null
+  // startYm이 있으면 그 달부터, 없으면 첫 데이터 달부터 그린다. 둘 다 없으면 그릴 것이 없다.
+  const from = startYm && (!first || startYm < first) ? startYm : (first ?? startYm)
+  const axis = from ? monthRange(from, toYm) : []
+  // 시작월(또는 첫 데이터)부터 마지막 데이터 달 사이에 비어 있는 달을 '빈 달'로 강조한다.
+  const isGap = (ym: string) => !byYm.has(ym) && last != null && ym < last
+  const gapCount = axis.filter(isGap).length
+
+  // 오래된 달이 왼쪽에 있으므로 처음에 오른쪽 끝(최근)이 보이도록 스크롤한다.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [axis.length])
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <span className="text-[12px] font-semibold text-text-primary">{title}</span>
+        <span className="text-[10px] text-[#6c788b]">
+          {data.length === 0 ? '저장된 데이터 없음' : `${formatYm(first)} ~ ${formatYm(last)} · 빈 달 ${gapCount}개`}
+        </span>
+      </div>
+      <div ref={scrollRef} className="scroll-hover overflow-x-auto pb-1">
+        <div className="flex h-[64px] items-end gap-[2px]" style={{ minWidth: axis.length * 12 }}>
+          {axis.map((ym) => {
+            const m = byYm.get(ym)
+            return (
+              <div
+                key={ym}
+                title={`${formatYm(ym)} · ${m ? `${m.count.toLocaleString()}건` : '데이터 없음'}`}
+                className={clsx('w-2.5 shrink-0 rounded-sm', !m && isGap(ym) && 'h-full border border-dashed border-[#63313a] bg-[#321b22]/40', !m && !isGap(ym) && 'h-px bg-[#2a3340]')}
+                style={m ? { height: `${Math.max(6, (m.count / max) * 100)}%`, background: color } : undefined}
+              />
+            )
+          })}
+        </div>
+        <div className="flex gap-[2px]" style={{ minWidth: axis.length * 12 }}>
+          {axis.map((ym) => (
+            <div key={ym} className="w-2.5 shrink-0 text-[8px] leading-3 text-[#5f6a7c]">
+              {ym.endsWith('01') ? ym.slice(2, 4) : ''}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

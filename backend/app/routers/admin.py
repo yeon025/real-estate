@@ -1,8 +1,9 @@
 import time
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import Integer, func, select
+from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_admin
@@ -99,16 +100,121 @@ async def get_rent_coverage(lawd_cd: str, db: AsyncSession = Depends(get_db)) ->
     return {"latestYm": f"{latest:06d}" if latest is not None else None}
 
 
+# ---------- 지역별 수집 현황 (수집 현황 지도/표) ----------
+# 지금은 서울만 수집하지만, 접두사만 바꾸면 다른 시도에도 그대로 쓸 수 있다.
+COVERAGE_SIDO_PREFIX = "11"
+
+
+def _job_sgg(job: CollectionJob) -> str | None:
+    p = job.request_params or {}
+    return p.get("lawd_cd") or p.get("sigungu_code") or p.get("sgg_cd")
+
+
+def _ym(year: int, month: int) -> str:
+    return f"{year:04d}{month:02d}"
+
+
+@router.get("/coverage/summary")
+async def get_coverage_summary(db: AsyncSession = Depends(get_db)) -> dict:
+    """시군구별로 DB에 실제 저장된 데이터와 마지막 수집 시도를 한 번에 돌려준다."""
+    today = date.today()
+    to_ym = today.year * 100 + today.month
+
+    result: dict[str, dict] = {}
+
+    def entry(code: str) -> dict:
+        return result.setdefault(code, {"sggCd": code})
+
+    for key, table in (("sale", SaleTransaction), ("rent", RentTransaction)):
+        # deal_year는 SMALLINT라 그대로 100을 곱하면 PostgreSQL에서 smallint 범위를 넘어 오류가 난다.
+        ym = cast(table.deal_year, Integer) * 100 + table.deal_month
+        rows = (
+            await db.execute(
+                select(
+                    table.sgg_cd,
+                    func.count(),
+                    func.min(ym),
+                    func.max(ym),
+                    func.max(table.collected_at),
+                    func.sum((table.complex_id.is_(None)).cast(Integer)),
+                )
+                .where(table.sgg_cd.like(f"{COVERAGE_SIDO_PREFIX}%"))
+                .group_by(table.sgg_cd)
+            )
+        ).all()
+        for code, count, lo, hi, last, unmatched in rows:
+            entry(code)[key] = {
+                "storedCount": count,
+                "rangeFrom": _ym(lo // 100, lo % 100),
+                "rangeTo": _ym(hi // 100, hi % 100),
+                "lastCollectedAt": last,
+                "unmatchedCount": int(unmatched or 0),
+            }
+
+    for code, count, last in (
+        await db.execute(
+            select(Complex.sigungu_code, func.count(), func.max(Complex.collected_at))
+            .where(Complex.sigungu_code.like(f"{COVERAGE_SIDO_PREFIX}%"))
+            .group_by(Complex.sigungu_code)
+        )
+    ).all():
+        entry(code)["complex"] = {"storedCount": count, "lastCollectedAt": last}
+
+    # 시군구/종류별 가장 최근 수집 시도. 데이터가 없어도 '시도했지만 실패' 를 알 수 있다.
+    region = pipeline.job_region_expr()
+    kind_group = {"sale": "sale", "rent": "rent", "complex_list": "complex", "rematch": None}
+    latest = (
+        await db.execute(
+            select(region, CollectionJob.kind, CollectionJob.state, CollectionJob.requested_at)
+            .where(CollectionJob.kind.in_(("sale", "rent", "complex_list")), region.like(f"{COVERAGE_SIDO_PREFIX}%"))
+            .distinct(region, CollectionJob.kind)
+            .order_by(region, CollectionJob.kind, CollectionJob.requested_at.desc())
+        )
+    ).all()
+    for code, kind, state, requested_at in latest:
+        group = kind_group[kind]
+        entry(code).setdefault(group, {"storedCount": 0, "lastCollectedAt": None})["lastJob"] = {
+            "state": state,
+            "requestedAt": requested_at,
+        }
+
+    return {
+        "sidoPrefix": COVERAGE_SIDO_PREFIX,
+        "toYm": f"{to_ym:06d}",
+        "districts": sorted(result.values(), key=lambda d: d["sggCd"]),
+    }
+
+
+@router.get("/coverage/{sgg_cd}/months")
+async def get_coverage_months(sgg_cd: str, db: AsyncSession = Depends(get_db)) -> dict:
+    """한 시군구의 월별 저장 건수. 프런트가 최소~최대월 사이의 빈 달을 찾아 표시한다."""
+
+    async def monthly(table) -> list[dict]:
+        ym = cast(table.deal_year, Integer) * 100 + table.deal_month
+        rows = (
+            await db.execute(
+                select(ym, func.count(), func.max(table.collected_at))
+                .where(table.sgg_cd == sgg_cd)
+                .group_by(ym)
+                .order_by(ym)
+            )
+        ).all()
+        return [{"ym": f"{v:06d}", "count": c, "lastCollectedAt": last} for v, c, last in rows]
+
+    return {"sggCd": sgg_cd, "sale": await monthly(SaleTransaction), "rent": await monthly(RentTransaction)}
+
+
 # ---------- 수집 이력 ----------
 @router.get("/jobs")
 async def get_jobs(
     kind: str | None = None,
     state: str | None = None,
+    sgg: str | None = None,
     page: int = 1,
     size: int = 20,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    jobs = await pipeline.list_jobs(db, kind=kind, state=state, page=page, size=size)
+    jobs = await pipeline.list_jobs(db, kind=kind, state=state, sgg=sgg, page=page, size=size)
     return {
         "items": [
             {
@@ -116,6 +222,8 @@ async def get_jobs(
                 "kind": j.kind,
                 "method": j.method,
                 "state": j.state,
+                "sggCd": _job_sgg(j),
+                "dealYmd": (j.request_params or {}).get("deal_ymd"),
                 "httpStatus": j.http_status,
                 "requestedCount": j.requested_count,
                 "addedCount": j.added_count,

@@ -557,12 +557,25 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
     return job
 
 
-async def list_jobs(db: AsyncSession, *, kind: str | None, state: str | None, page: int, size: int):
+def job_region_expr():
+    """작업이 대상으로 한 시군구 코드. kind마다 파라미터 이름이 달라 하나로 합친다
+    (sale/rent=lawd_cd, complex_list=sigungu_code, rematch=sgg_cd)."""
+    params = CollectionJob.request_params
+    return func.coalesce(
+        params["lawd_cd"].as_string(), params["sigungu_code"].as_string(), params["sgg_cd"].as_string()
+    )
+
+
+async def list_jobs(
+    db: AsyncSession, *, kind: str | None, state: str | None, page: int, size: int, sgg: str | None = None
+):
     stmt = select(CollectionJob).order_by(CollectionJob.requested_at.desc())
     if kind:
         stmt = stmt.where(CollectionJob.kind == kind)
     if state:
         stmt = stmt.where(CollectionJob.state == state)
+    if sgg:
+        stmt = stmt.where(job_region_expr() == sgg)
     stmt = stmt.offset((page - 1) * size).limit(size)
     result = await db.execute(stmt)
     return result.scalars().all()

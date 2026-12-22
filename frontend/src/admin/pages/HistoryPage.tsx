@@ -46,11 +46,7 @@ export function HistoryPage() {
       <HistoryTable onSelect={setSelected} refreshToken={refreshToken} />
 
       {selected != null && (
-        <HistoryDetailModal
-          id={selected}
-          close={() => setSelected(null)}
-          onRetried={() => setRefreshToken((t) => t + 1)}
-        />
+        <HistoryDetailModal id={selected} close={() => setSelected(null)} onRetried={() => setRefreshToken((t) => t + 1)} />
       )}
     </AdminShell>
   )
