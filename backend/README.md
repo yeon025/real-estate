@@ -17,7 +17,7 @@ app/
 │   ├── auth.py          # Google OAuth, JWT 발급 (API_SPEC.md 1장)
 │   ├── complexes.py     # 단지 검색/즐겨찾기/거래/통계/공시가격 (사용자 API, API_SPEC.md 2~3장)
 │   ├── analysis.py      # AI 분석 (API_SPEC.md 4장, 게스트 호출 가능 + IP 레이트리밋)
-│   └── admin.py         # 데이터 수집 관리 (API_SPEC.md 5장, role=admin 전용)
+│   └── admin.py         # 데이터 수집 + 사용자 관리 (API_SPEC.md 5~6장, role=admin 전용)
 ├── services/            # 외부 공식 API(국토부 3종 + 브이월드) 실제 호출 + 응답 파싱
 ├── collection/
 │   ├── pipeline.py      # call()(외부 API 호출+검증, DB 미변경) → apply()(DB 반영) 2단계 수집 파이프라인

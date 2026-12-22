@@ -28,6 +28,12 @@ const PATHS: Record<string, React.ReactNode> = {
     </>
   ),
   api: <path d="M8 9 5 12l3 3M16 9l3 3-3 3M14 5l-4 14" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+    </>
+  ),
   external: (
     <>
       <path d="M14 3h7v7M10 14 21 3" />

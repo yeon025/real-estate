@@ -9,6 +9,7 @@ import { OfficialValuePage } from "./pages/OfficialValuePage";
 import { AiAnalysisPage } from "./pages/AiAnalysisPage";
 import { AdminDashboardPage } from "./admin/pages/AdminDashboardPage";
 import { DataStatusPage } from "./admin/pages/DataStatusPage";
+import { UserManagementPage } from "./admin/pages/UserManagementPage";
 import { CollectionPage } from "./admin/pages/CollectionPage";
 import { HistoryPage } from "./admin/pages/HistoryPage";
 import { ApiPage } from "./admin/pages/ApiPage";
@@ -82,6 +83,14 @@ function AppRoutes() {
         element={
           <RequireAdminAuth>
             <DataStatusPage />
+          </RequireAdminAuth>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <RequireAdminAuth>
+            <UserManagementPage />
           </RequireAdminAuth>
         }
       />

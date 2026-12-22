@@ -13,7 +13,7 @@ export function StatusCard({
   secondary,
   state,
 }: {
-  icon?: 'database' | 'api'
+  icon?: 'database' | 'api' | 'user'
   color: string
   label: string
   value: string

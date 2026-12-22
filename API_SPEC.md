@@ -32,6 +32,7 @@
 | `/admin/collect`   | 데이터 수집 실행 UI (call → apply 흐름)                              | `POST /api/admin/collect/{kind}/call`, `POST /api/admin/collect/apply`                                                                                                                           |
 | `/admin/history`   | 수집 이력 조회/재시도                                                | `GET /api/admin/jobs`, `GET /api/admin/jobs/{job_id}`, `POST /api/admin/collect/{kind}/call` (재시도)                            |
 | `/admin/api`       | 외부 API 연결 상태/테스트                                            | `GET /api/admin/external-apis`, `POST /api/admin/external-apis/{kind}/test`                                                                                                                      |
+| `/admin/users`     | 사용자 관리 (가입 사용자 목록·요약, 게스트 호출 추이)                | `GET /api/admin/users/summary`, `GET /api/admin/users`, `GET /api/admin/guests/summary`                                                                                                           |
 | `/admin/settings`  | 관리자 프로필 · 알림 설정                                            | `GET /api/admin/profile`, `GET /api/admin/notification-settings`, `PATCH /api/admin/notification-settings`                                                                                       |
 | `*` (그 외 전부)   | `/login`으로 리다이렉트                                              | -                                                                                                                                                                                                |
 
@@ -791,7 +792,75 @@ Response `200`
 
 ---
 
-## 6. 외부 공식 API 연동 테스트 패스스루
+## 6. 관리자 — 사용자 관리 `[관리자]`
+
+전부 `/api/admin` 하위, `role=admin` 필요.
+
+---
+
+### `GET /api/admin/users/summary`
+
+Response `200`
+
+```json
+{
+  "totalUsers": 42,
+  "adminUsers": 2,
+  "guestCallsToday": 5,
+  "guestActiveRecent": 3,
+  "newUsers7d": 4
+}
+```
+
+`guestActiveRecent`는 최근 2일간 호출한 서로 다른 게스트 IP 해시 수.
+
+---
+
+### `GET /api/admin/users`
+
+Query: `q`(이메일 부분일치) · `role`(`user`|`admin`) · `page`(기본 1) · `size`(기본 50) — 전부 선택
+
+Response `200`
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "email": "user@example.com",
+      "name": "홍길동",
+      "role": "user",
+      "createdAt": "...",
+      "favoriteCount": 2,
+      "activeComplexName": "..."
+    }
+  ]
+}
+```
+
+`favoriteCount`는 그 사용자의 관심 아파트 등록 수, `activeComplexName`은 `users.last_active_complex`가 가리키는 단지명(없으면 `null`). 목록 전체 건수(`total`)는 반환하지 않음(`/jobs`와 동일한 관례).
+
+---
+
+### `GET /api/admin/guests/summary`
+
+게스트는 계정이 없어 IP 해시로만 식별되므로, 개인별이 아니라 집계로만 보여준다.
+
+Response `200`
+
+```json
+{
+  "callsToday": 5,
+  "dailyTrend": [{ "date": "2026-12-01", "count": 3 }],
+  "topIpHashes": [{ "ipHashPrefix": "a1b2c3d4e5", "count": 7 }]
+}
+```
+
+`dailyTrend`는 최근 30일, `topIpHashes`는 호출이 많은 상위 10개 IP 해시의 앞 10자리만(원본 식별에 쓰지 않는 용도).
+
+---
+
+## 7. 외부 공식 API 연동 테스트 패스스루
 
 인증 불필요. 국토교통부/브이월드 **원본 응답을 그대로** 돌려주는 구현 확인용 엔드포인트 — 고정된 응답 스키마 없음(각 공식 API 문서 참고). 프론트는 호출하지 않음.
 

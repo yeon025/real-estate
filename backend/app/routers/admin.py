@@ -1,9 +1,9 @@
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import Integer, cast, func, select
+from sqlalchemy import Date, Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import require_admin
@@ -13,9 +13,11 @@ from app.db.models import (
     AdminNotificationSettings,
     CollectionJob,
     Complex,
+    GuestAnalysisCall,
     RentTransaction,
     SaleTransaction,
     User,
+    UserFavoriteComplex,
 )
 from app.db.session import get_db
 from app.services import (
@@ -354,6 +356,120 @@ async def test_external_api(kind: str) -> dict:
 
     latency_ms = int((time.monotonic() - started) * 1000)
     return {"kind": kind, "ok": bool(result.get("ok")), "httpStatus": result.get("status_code"), "latencyMs": latency_ms}
+
+
+# ---------- 사용자 관리 ----------
+@router.get("/users/summary")
+async def get_users_summary(db: AsyncSession = Depends(get_db)) -> dict:
+    total_users = (await db.execute(select(func.count()).select_from(User))).scalar_one()
+    admin_users = (
+        await db.execute(select(func.count()).select_from(User).where(User.role == "admin"))
+    ).scalar_one()
+
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    guest_calls_today = (
+        await db.execute(
+            select(func.count()).select_from(GuestAnalysisCall).where(GuestAnalysisCall.created_at >= today_start)
+        )
+    ).scalar_one()
+    guest_active_recent = (
+        await db.execute(
+            select(func.count(func.distinct(GuestAnalysisCall.ip_hash))).where(
+                GuestAnalysisCall.created_at >= now - timedelta(days=2)
+            )
+        )
+    ).scalar_one()
+    new_users_7d = (
+        await db.execute(select(func.count()).select_from(User).where(User.created_at >= now - timedelta(days=7)))
+    ).scalar_one()
+
+    return {
+        "totalUsers": total_users,
+        "adminUsers": admin_users,
+        "guestCallsToday": guest_calls_today,
+        "guestActiveRecent": guest_active_recent,
+        "newUsers7d": new_users_7d,
+    }
+
+
+@router.get("/users")
+async def get_users(
+    q: str | None = None,
+    role: str | None = None,
+    page: int = 1,
+    size: int = 50,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    stmt = (
+        select(User, func.count(UserFavoriteComplex.complex_id), Complex.name)
+        .outerjoin(UserFavoriteComplex, UserFavoriteComplex.user_id == User.id)
+        .outerjoin(Complex, Complex.kapt_code == User.last_active_complex)
+        .group_by(User.id, Complex.name)
+        .order_by(User.created_at.desc())
+    )
+    if q:
+        stmt = stmt.where(User.email.ilike(f"%{q}%"))
+    if role:
+        stmt = stmt.where(User.role == role)
+    stmt = stmt.offset((page - 1) * size).limit(size)
+
+    rows = (await db.execute(stmt)).all()
+    return {
+        "items": [
+            {
+                "id": u.id,
+                "email": u.email,
+                "name": u.name,
+                "role": u.role,
+                "createdAt": u.created_at,
+                "favoriteCount": favorite_count,
+                "activeComplexName": active_complex_name,
+            }
+            for u, favorite_count, active_complex_name in rows
+        ]
+    }
+
+
+@router.get("/guests/summary")
+async def get_guests_summary(db: AsyncSession = Depends(get_db)) -> dict:
+    """게스트는 계정이 없어 IP 해시로만 식별된다 - 개인별이 아니라 집계로만 보여준다.
+    IP 해시 원본은 레이트리밋용으로 30일만 남기므로(app/auth/rate_limit.py의 _GC_AFTER)
+    추이도 그 이상은 볼 수 없다."""
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    calls_today = (
+        await db.execute(
+            select(func.count()).select_from(GuestAnalysisCall).where(GuestAnalysisCall.created_at >= today_start)
+        )
+    ).scalar_one()
+
+    day_col = cast(GuestAnalysisCall.created_at, Date)
+    trend_rows = (
+        await db.execute(
+            select(day_col, func.count())
+            .where(GuestAnalysisCall.created_at >= now - timedelta(days=30))
+            .group_by(day_col)
+            .order_by(day_col)
+        )
+    ).all()
+
+    top_rows = (
+        await db.execute(
+            select(GuestAnalysisCall.ip_hash, func.count())
+            .group_by(GuestAnalysisCall.ip_hash)
+            .order_by(func.count().desc())
+            .limit(10)
+        )
+    ).all()
+
+    return {
+        "callsToday": calls_today,
+        "dailyTrend": [{"date": d.isoformat(), "count": c} for d, c in trend_rows],
+        # 해시 전체(64자)는 의미가 없어 앞 10자만 - "같은 출처가 반복되는지" 구분용이지, 신원 확인용이 아니다.
+        "topIpHashes": [{"ipHashPrefix": h[:10], "count": c} for h, c in top_rows],
+    }
 
 
 # ---------- 관리자 프로필 / 알림 설정 ----------

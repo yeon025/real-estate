@@ -169,3 +169,43 @@ export function getCoverageMonths(sggCd: string) {
     `/api/admin/coverage/${encodeURIComponent(sggCd)}/months`,
   )
 }
+
+export interface UsersSummary {
+  totalUsers: number
+  adminUsers: number
+  guestCallsToday: number
+  guestActiveRecent: number
+  newUsers7d: number
+}
+
+export function getUsersSummary() {
+  return apiFetch<UsersSummary>('/api/admin/users/summary')
+}
+
+export interface AdminUserRow {
+  id: number
+  email: string
+  name: string | null
+  role: 'user' | 'admin'
+  createdAt: string
+  favoriteCount: number
+  activeComplexName: string | null
+}
+
+export function getUsers(params: { q?: string; role?: string; size?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (params.q) qs.set('q', params.q)
+  if (params.role) qs.set('role', params.role)
+  qs.set('size', String(params.size ?? 100))
+  return apiFetch<{ items: AdminUserRow[] }>(`/api/admin/users?${qs.toString()}`)
+}
+
+export interface GuestsSummary {
+  callsToday: number
+  dailyTrend: { date: string; count: number }[]
+  topIpHashes: { ipHashPrefix: string; count: number }[]
+}
+
+export function getGuestsSummary() {
+  return apiFetch<GuestsSummary>('/api/admin/guests/summary')
+}

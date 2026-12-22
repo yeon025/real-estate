@@ -10,6 +10,7 @@ const menu: SidebarNavItem[] = [
   { to: '/admin/collect', label: '데이터 수집', icon: (active) => <AdminIcon name="download" size={18} className={active ? 'text-accent-blue' : undefined} /> },
   { to: '/admin/history', label: '수집 이력', icon: (active) => <AdminIcon name="history" size={18} className={active ? 'text-accent-blue' : undefined} /> },
   { to: '/admin/api', label: 'API 관리', icon: (active) => <AdminIcon name="api" size={18} className={active ? 'text-accent-blue' : undefined} /> },
+  { to: '/admin/users', label: '사용자 관리', icon: (active) => <AdminIcon name="user" size={18} className={active ? 'text-accent-blue' : undefined} /> },
 ]
 
 export function AdminSidebar({ open = false }: { open?: boolean }) {
