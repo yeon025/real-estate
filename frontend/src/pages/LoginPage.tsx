@@ -42,7 +42,7 @@ export function LoginPage() {
         <p className="pt-2 text-center text-[11px] leading-[1.6] text-text-tertiary">
           실거래가와 공시가격을 통합해 추적하는
           <br />
-          개인 자산 분석 데이터 터미널
+          아파트 시세 분석 데이터 터미널
         </p>
         <button
           type="button"
