@@ -64,7 +64,7 @@ const navItems: SidebarNavItem[] = [
 
 export function Sidebar() {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, isGuest } = useAuth()
   const { apartments, selectedIndex, selectApartment, removeFavorite, openSearchModal, openLogoutModal } =
     useApartment()
 
@@ -129,6 +129,17 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-border-1 px-2.5 py-2">
+        {isGuest && (
+          <button
+            type="button"
+            data-close-drawer
+            onClick={() => navigate('/login')}
+            className="mb-1.5 flex w-full items-center gap-3 rounded-md border border-dashed border-[#344255] px-3.5 py-3 text-left text-[13px] leading-[1.5] text-[#89b9f3] hover:border-[#5486bf] hover:bg-[#182538]"
+          >
+            <Icon name="shield" size={18} className="shrink-0" />
+            로그인하면 즐겨찾기가 계정에 저장돼요
+          </button>
+        )}
         {user?.role === 'admin' && (
           <button
             type="button"
@@ -147,7 +158,7 @@ export function Sidebar() {
           className="flex h-[38px] w-full items-center gap-2.5 rounded-md px-3 text-[13px] text-text-secondary hover:bg-surface-3"
         >
           <Icon name="logout" />
-          로그아웃
+          {isGuest ? '게스트 모드 종료' : '로그아웃'}
         </button>
       </div>
     </SidebarShell>

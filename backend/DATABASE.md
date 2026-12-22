@@ -1,6 +1,6 @@
 # 데이터베이스 테이블 목록
 
-PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 7개 테이블.
+PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 8개 테이블.
 
 ---
 
@@ -65,13 +65,18 @@ erDiagram
         boolean complete
         boolean weekly
     }
+    GUEST_ANALYSIS_CALLS {
+        bigint id PK
+        varchar ip_hash
+        timestamptz created_at
+    }
 ```
 
 ---
 
 ## `complexes`
 
-단지 마스터. `AptListService4`(단지 목록) + `AptBasisInfoServiceV5`(기본/상세 정보) 수집 결과로 채워진다. PK가 공식 API의 `kaptCode`라서, 그걸 안 주는 매매/전월세 실거래는 주소 우선·이름 폴백 매칭으로만 여기에 연결된다(매칭 규칙은 `API_SPEC.md` 4장 참고).
+단지 마스터. `AptListService4`(단지 목록) + `AptBasisInfoServiceV5`(기본/상세 정보) 수집 결과로 채워진다.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -83,7 +88,7 @@ erDiagram
 | `road_address` | `varchar(300)` | `doroJuso` |
 | `households` | `integer` | `kaptdaCnt` |
 | `built_date` | `date` | `kaptUsedate` 파싱 |
-| `sale_type` | `varchar(20)` | `codeSaleNm`("분양"/"임대" 등) — 매매 실거래가 0건인 단지가 매칭 실패인지 애초에 분양 시장이 없는 임대 단지인지 구분하는 용도 |
+| `sale_type` | `varchar(20)` | `codeSaleNm`(분양 / 임대 등) |
 | `raw_basic` | `json` | `getAphusBassInfoV5` 원본(정규화된 필드만) |
 | `collected_at` | `timestamptz` | |
 | `updated_at` | `timestamptz` NOT NULL, default `now()` | |
@@ -92,7 +97,7 @@ erDiagram
 
 ## `sale_transactions`
 
-매매 실거래 (`RTMSDataSvcAptTrade` 원본 필드 그대로). 공식 API가 거래 고유 ID를 주지 않아서, 자연키 복합 `UNIQUE` 제약(`uq_sale_natural_key`)으로 중복 수집을 막는다.
+매매 실거래 (`RTMSDataSvcAptTrade` 원본 필드 그대로).
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -100,15 +105,16 @@ erDiagram
 | `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, nullable | 매칭 안 되면 `NULL` |
 | `apt_nm` | `varchar(200)` NOT NULL | |
 | `sgg_cd` | `varchar(5)` NOT NULL | |
-| `umd_nm` | `varchar(100)` | |
-| `jibun` | `varchar(50)` | |
+| `umd_nm` | `varchar(100)` | 읍/면/동 명 |
+| `jibun` | `varchar(50)` | 지번 |
 | `build_year` | `integer` | |
 | `exclu_use_ar` | `numeric(7,2)` | 전용면적 |
 | `floor` | `integer` | |
 | `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |
 | `deal_amount` | `integer` NOT NULL | 만원 단위 (원본은 `"172,500"` 문자열) |
-| `dealing_gbn` | `varchar(50)` | |
-| `cdeal_type` / `cdeal_day` | `varchar(20)` | |
+| `dealing_gbn` | `varchar(50)` | 거래 유형 (중개거래 / 직거래) |
+| `cdeal_type` | `varchar(20)` | 계약 해제 여부 (O면 해제된 거래) |
+| `cdeal_day` | `varchar(20)` | 해제 신고일 |
 | `raw_response` | `json` NOT NULL | |
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
@@ -119,7 +125,7 @@ erDiagram
 
 ## `rent_transactions`
 
-전월세 실거래 (`RTMSDataSvcAptRent` 원본 필드 그대로). `monthly_rent == 0`이면 전세, 아니면 월세 — 공식 API가 전세/월세 구분 필드를 따로 안 줘서 금액으로만 구분한다.
+전월세 실거래 (`RTMSDataSvcAptRent` 원본 필드 그대로). `monthly_rent == 0`이면 전세, 아니면 월세.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -128,15 +134,16 @@ erDiagram
 | `apt_seq` | `varchar(50)` | 전월세 API 고유 식별자 (매매와 다른 체계, `kaptCode`와도 다름) |
 | `apt_nm` | `varchar(200)` NOT NULL | |
 | `sgg_cd` | `varchar(5)` NOT NULL | |
-| `umd_nm` | `varchar(100)` | |
-| `jibun` | `varchar(50)` | |
+| `umd_nm` | `varchar(100)` | 읍/면/동 명 |
+| `jibun` | `varchar(50)` | 지번 |
 | `build_year` | `integer` | |
 | `exclu_use_ar` | `numeric(7,2)` | |
 | `floor` | `integer` | |
 | `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |
 | `deposit` | `integer` NOT NULL | 만원 |
 | `monthly_rent` | `integer` NOT NULL | 만원, 전세면 0 |
-| `contract_type` / `contract_term` | `varchar(20)` | |
+| `contract_type` | `varchar(20)` | 계약 구분 (신규 / 갱신) |
+| `contract_term` | `varchar(20)` | 계약 기간 |
 | `raw_response` | `json` NOT NULL | |
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
@@ -147,13 +154,13 @@ erDiagram
 
 ## `collection_jobs`
 
-관리자 "데이터 수집"/"수집 이력"/"API 관리" 3개 화면의 공통 기반. `call()` 단계가 파싱된 후보를 `parsed_items`에 임시로 담아두고, `apply()` 단계가 그 job을 다시 읽어 실제 테이블에 반영한다(재호출 없이).
+관리자 "데이터 수집"/"수집 이력"/"API 관리" 3개 화면의 공통 기반.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `bigserial` PK | |
 | `kind` | `varchar(20)` NOT NULL | CHECK `IN ('sale','rent','complex_list','complex_info','official_price','rematch')` |
-| `method` | `varchar(10)` NOT NULL, default `'수동'` | CHECK `IN ('자동','수동')` (자동 수집 스케줄러는 미구현 — 현재는 전부 `수동`) |
+| `method` | `varchar(10)` NOT NULL, default `'수동'` | CHECK `IN ('자동','수동')` |
 | `state` | `varchar(20)` NOT NULL | CHECK `IN ('previewed','applying','success','failed','warning')` |
 | `request_params` | `json` NOT NULL | |
 | `http_status` | `integer` | |
@@ -175,10 +182,10 @@ Google OAuth 사용자.
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `bigserial` PK | |
-| `google_sub` | `varchar(64)` NOT NULL, UNIQUE | |
+| `google_sub` | `varchar(64)` NOT NULL, UNIQUE | Google OAuth `sub` 클레임(사용자 고유 ID) |
 | `email` | `varchar(255)` NOT NULL | |
 | `name` | `varchar(100)` | |
-| `role` | `varchar(10)` NOT NULL, default `'user'` | CHECK `IN ('user','admin')`. `ADMIN_EMAILS` 목록에 있으면 최초 로그인 시 `admin`으로 생성 |
+| `role` | `varchar(10)` NOT NULL, default `'user'` | CHECK `IN ('user','admin')` |
 | `last_active_complex` | `varchar(32)` FK → `complexes.kapt_code`, nullable | |
 | `created_at` | `timestamptz` NOT NULL, default `now()` | |
 
@@ -193,8 +200,8 @@ Google OAuth 사용자.
 | `user_id` | `bigint` FK → `users.id` ON DELETE CASCADE, PK | |
 | `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, PK | |
 | `created_at` | `timestamptz` NOT NULL, default `now()` | |
-| `preferred_dong` | `varchar(20)`, nullable | 공시가격 조회용 선호 동 (`c3f7a1d4e9b2`에서 추가) |
-| `preferred_ho` | `varchar(20)`, nullable | 공시가격 조회용 선호 호 (`c3f7a1d4e9b2`에서 추가) |
+| `preferred_dong` | `varchar(20)`, nullable | 공시가격 조회용 선호 동 |
+| `preferred_ho` | `varchar(20)`, nullable | 공시가격 조회용 선호 호 |
 
 ---
 
@@ -205,6 +212,20 @@ Google OAuth 사용자.
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `admin_user_id` | `bigint` FK → `users.id`, PK | |
-| `failure` | `boolean` NOT NULL, default `true` | |
-| `complete` | `boolean` NOT NULL, default `true` | |
-| `weekly` | `boolean` NOT NULL, default `false` | |
+| `failure` | `boolean` NOT NULL, default `true` | API 호출/DB 반영 실패 시 알림 |
+| `complete` | `boolean` NOT NULL, default `true` | 수동 수집 작업 완료 시 알림 |
+| `weekly` | `boolean` NOT NULL, default `false` | 매주 월요일 데이터 현황 요약 발송 |
+
+---
+
+## `guest_analysis_calls`
+
+게스트(비로그인) 사용자의 `POST /api/analysis` 호출 1건당 1행.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | `bigserial` PK | |
+| `ip_hash` | `varchar(64)` NOT NULL | 클라이언트 IP의 해시값. 원본 IP는 저장하지 않음 |
+| `created_at` | `timestamptz` NOT NULL, default `now()` | |
+
+인덱스: `ix_guest_analysis_calls_ip_hash_created_at (ip_hash, created_at)`

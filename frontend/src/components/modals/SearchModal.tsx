@@ -65,7 +65,7 @@ export function SearchModal() {
             <button
               key={c.id}
               type="button"
-              onClick={() => addFavorite(c.id)}
+              onClick={() => addFavorite(c)}
               className="flex w-full items-center gap-2.5 border-t border-[#242d39] px-2 py-2.5 text-left hover:bg-[#1a222e]"
             >
               <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[#202c3c] text-[#73adf3]">

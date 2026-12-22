@@ -30,10 +30,49 @@ async def _setup(db):
     return c, u
 
 
-async def test_requires_auth(client, use_llm):
+async def test_guest_without_token_is_allowed(client, db_session, use_llm):
+    """로그인 없이(게스트) 호출해도 레이트리밋에 걸리기 전까지는 정상 동작한다."""
+    await _setup(db_session)
     use_llm(FakeLLM([]))
     res = await client.post(URL, json={"complexId": "API_T1", "question": "가격이 왜 올랐어?"})
-    assert res.status_code == 401
+    assert res.status_code == 200
+
+
+async def test_guest_short_window_rate_limited(client, db_session, use_llm, monkeypatch):
+    await _setup(db_session)
+    monkeypatch.setattr(settings, "GUEST_ANALYSIS_LIMIT_SHORT", 2)
+    monkeypatch.setattr(settings, "GUEST_ANALYSIS_LIMIT_DAILY", 100)
+    use_llm(FakeLLM([]))
+    body = {"complexId": "API_T1", "question": "가격이 왜 올랐어?"}
+    assert (await client.post(URL, json=body)).status_code == 200
+    assert (await client.post(URL, json=body)).status_code == 200
+    res = await client.post(URL, json=body)
+    assert res.status_code == 429
+    assert res.json()["detail"]["code"] == "GUEST_RATE_LIMITED"
+
+
+async def test_guest_daily_limit_blocks_even_outside_short_window(client, db_session, use_llm, monkeypatch):
+    await _setup(db_session)
+    monkeypatch.setattr(settings, "GUEST_ANALYSIS_LIMIT_SHORT", 100)
+    monkeypatch.setattr(settings, "GUEST_ANALYSIS_LIMIT_DAILY", 2)
+    use_llm(FakeLLM([]))
+    body = {"complexId": "API_T1", "question": "가격이 왜 올랐어?"}
+    assert (await client.post(URL, json=body)).status_code == 200
+    assert (await client.post(URL, json=body)).status_code == 200
+    res = await client.post(URL, json=body)
+    assert res.status_code == 429
+    assert res.json()["detail"]["code"] == "GUEST_RATE_LIMITED"
+
+
+async def test_logged_in_user_is_not_rate_limited(client, db_session, use_llm, monkeypatch):
+    _, u = await _setup(db_session)
+    monkeypatch.setattr(settings, "GUEST_ANALYSIS_LIMIT_SHORT", 1)
+    monkeypatch.setattr(settings, "GUEST_ANALYSIS_LIMIT_DAILY", 1)
+    use_llm(FakeLLM([]))
+    body = {"complexId": "API_T1", "question": "가격이 왜 올랐어?"}
+    for _ in range(3):
+        res = await client.post(URL, json=body, headers=auth_headers(u))
+        assert res.status_code == 200
 
 
 async def test_unknown_complex(client, db_session, use_llm):

@@ -7,6 +7,7 @@ import { SimpleMetric } from '../components/ui/MetricCard'
 import { OfficialValueBarChart } from '../components/charts/OfficialValueBarChart'
 import { Card, CardHeader } from '../components/ui/Card'
 import { useApartment } from '../context/ApartmentContext'
+import { useAuth } from '../auth'
 import { ApiError } from '../api/client'
 import {
   getOfficialPriceHistory,
@@ -16,7 +17,7 @@ import {
   savePreferredUnit,
 } from '../api/endpoints'
 import { formatWon } from '../utils/format'
-import type { ApiOfficialPriceHistoryPoint, ApiOfficialPriceUnit } from '../types'
+import type { ApiOfficialPriceHistoryPoint, ApiOfficialPriceUnit, ApiPreferredUnit } from '../types'
 import infoIcon from '../assets/icons/info.svg'
 
 const HISTORY_PAGE_SIZE_FALLBACK = 5
@@ -25,6 +26,7 @@ const HISTORY_FOOTER_MIN_HEIGHT = 40
 
 export function OfficialValuePage() {
   const { selected } = useApartment()
+  const { isGuest } = useAuth()
   const [units, setUnits] = useState<ApiOfficialPriceUnit[]>([])
   const [history, setHistory] = useState<ApiOfficialPriceHistoryPoint[]>([])
   const [latestSaleAmount, setLatestSaleAmount] = useState<number | null>(null)
@@ -47,11 +49,12 @@ export function OfficialValuePage() {
     setUnavailable(false)
     setSavedUnit(null)
 
-    Promise.all([
-      getOfficialPriceUnits(selected.id),
-      getTransactions(selected.id, '매매', 1, 1),
-      getPreferredUnit(selected.id),
-    ])
+    // 게스트는 선호 동/호를 저장할 계정이 없으므로(서버 호출이 401이 됨) 빈 값으로 대체한다.
+    const preferredUnit = isGuest
+      ? Promise.resolve<ApiPreferredUnit>({ dongNm: null, hoNm: null })
+      : getPreferredUnit(selected.id)
+
+    Promise.all([getOfficialPriceUnits(selected.id), getTransactions(selected.id, '매매', 1, 1), preferredUnit])
       .then(([prices, sale, preferred]) => {
         if (cancelled) return
         setUnits(prices.units)
@@ -76,7 +79,7 @@ export function OfficialValuePage() {
     return () => {
       cancelled = true
     }
-  }, [selected?.id])
+  }, [selected?.id, isGuest])
 
   useEffect(() => {
     if (!selected || !dong || !ho) {
@@ -133,7 +136,7 @@ export function OfficialValuePage() {
   const isSavedUnit = savedUnit?.dong === dong && savedUnit?.ho === ho
 
   async function handleSavePreferred() {
-    if (!selected || !dong || !ho || saving) return
+    if (!selected || !dong || !ho || saving || isGuest) return
     setSaving(true)
     try {
       await savePreferredUnit(selected.id, dong, ho)
@@ -217,7 +220,8 @@ export function OfficialValuePage() {
               <button
                 type="button"
                 onClick={handleSavePreferred}
-                disabled={saving || !dong || !ho || isSavedUnit}
+                disabled={saving || !dong || !ho || isSavedUnit || isGuest}
+                title={isGuest ? '게스트는 선호 동/호를 저장할 수 없어요. 로그인하면 저장돼요.' : undefined}
                 className={clsx(
                   'h-[38px] shrink-0 rounded px-3 text-[12px] font-medium transition-colors disabled:cursor-default',
                   isSavedUnit

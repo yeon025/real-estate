@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { getMe } from './api/endpoints'
-import { clearToken, getToken, setToken as persistToken } from './api/token'
+import { clearGuestMode, clearToken, getGuestMode, getToken, setGuestMode, setToken as persistToken } from './api/token'
 
 export interface AuthUser {
   id: number
@@ -11,9 +11,11 @@ export interface AuthUser {
 
 interface AuthContextValue {
   isAuthenticated: boolean
+  isGuest: boolean
   loading: boolean
   user: AuthUser | null
   login: (token: string) => Promise<void>
+  enterGuestMode: () => void
   logout: () => void
 }
 
@@ -21,11 +23,13 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
+  const [isGuest, setIsGuest] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const token = getToken()
     if (!token) {
+      setIsGuest(getGuestMode())
       setLoading(false)
       return
     }
@@ -36,18 +40,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = async (token: string) => {
+    clearGuestMode()
+    setIsGuest(false)
     persistToken(token)
     const me = await getMe()
     setUser({ id: me.id, name: me.name, email: me.email, role: me.role })
   }
 
+  const enterGuestMode = () => {
+    setGuestMode()
+    setIsGuest(true)
+  }
+
   const logout = () => {
     clearToken()
+    clearGuestMode()
     setUser(null)
+    setIsGuest(false)
   }
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated: user !== null, loading, user, login, logout }}>
+    <AuthContext.Provider
+      value={{ isAuthenticated: user !== null, isGuest, loading, user, login, enterGuestMode, logout }}
+    >
       {children}
     </AuthContext.Provider>
   )

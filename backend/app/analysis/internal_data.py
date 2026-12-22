@@ -32,7 +32,7 @@ class ToolArgumentError(ValueError):
 class AnalysisContext:
     db: AsyncSession
     complex: Complex
-    user_id: int
+    user_id: int | None  # 게스트(비로그인) 호출이면 None - 즐겨찾기/선호 동호수를 쓸 수 없다.
 
 
 _DATE_RE = re.compile(r"^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$")
@@ -413,7 +413,7 @@ async def get_official_price(ctx: AnalysisContext, dong: str | None = None, ho: 
         return {"status": "unavailable", "notes": ["이 단지는 주소 정보가 없어 공시가격을 조회할 수 없습니다."]}
 
     used_preferred = False
-    if not (dong and ho):
+    if not (dong and ho) and ctx.user_id is not None:
         fav = await ctx.db.get(UserFavoriteComplex, {"user_id": ctx.user_id, "complex_id": c.kapt_code})
         if fav and fav.preferred_dong and fav.preferred_ho:
             dong, ho, used_preferred = fav.preferred_dong, fav.preferred_ho, True

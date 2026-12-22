@@ -118,6 +118,31 @@ async def test_official_price_history_with_mocked_api(db_session, monkeypatch):
     assert r["history"][-1]["change_pct"] == 10.0
 
 
+async def test_official_price_guest_skips_favorite_lookup(db_session, monkeypatch):
+    """user_id=None(게스트)이면 즐겨찾기 선호 동/호 조회 자체를 건너뛰고, 동/호 없이 호출한 것과 동일하게 동작한다."""
+    ctx = await _ctx(db_session)
+    ctx.user_id = None
+    ctx.complex.address = "서울특별시 강남구 개포동 12-3"
+    ctx.complex.bjd_code = "1168010300"
+
+    async def fail_if_called(*a, **k):
+        raise AssertionError("게스트는 UserFavoriteComplex를 조회하면 안 된다")
+
+    monkeypatch.setattr(ctx.db, "get", fail_if_called)
+
+    async def fake_fetch(pnu, dong_nm=None, ho_nm=None, std_year=None):
+        return [{"stdrYear": "2025", "dongNm": "101", "hoNm": "1001", "excluUseAr": "59.99"}]
+
+    def fake_normalize(raw):
+        return {"dong_nm": raw["dongNm"], "ho_nm": raw["hoNm"], "exclu_use_ar": float(raw["excluUseAr"])}, None
+
+    monkeypatch.setattr(internal_data.official_price_service, "fetch_price_items", fake_fetch)
+    monkeypatch.setattr(internal_data, "normalize_official_price_item", fake_normalize)
+
+    r = await internal_data.get_official_price(ctx)
+    assert r["status"] == "need_unit"
+
+
 async def test_coverage_reports_ranges_and_areas(db_session):
     ctx = await _ctx(db_session)
     await add_sale(db_session, "AN_T1", 2023, 1, 1, 90000)

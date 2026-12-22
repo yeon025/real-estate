@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     AGENT_TOOL_TIMEOUT_SEC: float = 20.0
     AGENT_TOTAL_TIMEOUT_SEC: float = 120.0
 
+    # 게스트(비로그인) /api/analysis 호출 레이트리밋. IP 해시 기준으로 세고, 둘 중 하나라도 넘으면 429.
+    GUEST_ANALYSIS_LIMIT_SHORT: int = 2
+    GUEST_ANALYSIS_LIMIT_SHORT_WINDOW_MIN: int = 10
+    GUEST_ANALYSIS_LIMIT_DAILY: int = 10
+
     LOG_LEVEL: str = "INFO"
     # 응답 소요 시간이 이 값(ms)을 넘으면 INFO 로그를 WARNING으로 승격한다.
     SLOW_REQUEST_THRESHOLD_MS: int = 3000

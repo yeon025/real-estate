@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     Numeric,
@@ -161,6 +162,18 @@ class UserFavoriteComplex(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     preferred_dong: Mapped[str | None] = mapped_column(String(20))
     preferred_ho: Mapped[str | None] = mapped_column(String(20))
+
+
+class GuestAnalysisCall(Base):
+    """게스트(비로그인) 사용자의 /api/analysis 호출 1건당 1행. 원본 IP는 저장하지 않고
+    해시만 남겨, 같은 해시의 최근 N분/하루 건수를 세어 레이트리밋을 건다."""
+
+    __tablename__ = "guest_analysis_calls"
+    __table_args__ = (Index("ix_guest_analysis_calls_ip_hash_created_at", "ip_hash", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ip_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class AdminNotificationSettings(Base):

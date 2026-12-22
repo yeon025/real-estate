@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '../auth'
 import {
   addFavorite as apiAddFavorite,
@@ -6,6 +6,7 @@ import {
   getFavorites,
   setActiveComplex,
 } from '../api/endpoints'
+import { getGuestActiveId, getGuestFavorites, setGuestActiveId, setGuestFavorites } from './guestFavorites'
 import type { ApiComplex } from '../types'
 
 export interface Apartment {
@@ -34,7 +35,7 @@ interface ApartmentContextValue {
   selectedIndex: number
   selected: Apartment | null
   selectApartment: (index: number) => void
-  addFavorite: (complexId: string) => Promise<void>
+  addFavorite: (complex: ApiComplex) => Promise<void>
   removeFavorite: (complexId: string) => Promise<void>
   searchModal: boolean
   openSearchModal: () => void
@@ -47,16 +48,24 @@ interface ApartmentContextValue {
 const ApartmentContext = createContext<ApartmentContextValue | null>(null)
 
 export function ApartmentProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth()
-  const [apartments, setApartments] = useState<Apartment[]>([])
+  const { isAuthenticated, isGuest } = useAuth()
+  const [complexes, setComplexes] = useState<ApiComplex[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [searchModal, setSearchModal] = useState(false)
   const [logoutModalOpen, setLogoutModalOpen] = useState(false)
 
+  // 게스트는 서버 즐겨찾기 대신 이 브라우저의 localStorage에서 읽어온다(네트워크 호출 없음).
   useEffect(() => {
+    if (isGuest) {
+      const items = getGuestFavorites()
+      setComplexes(items)
+      setSelectedId(getGuestActiveId() ?? items[0]?.id ?? null)
+      setLoading(false)
+      return
+    }
     if (!isAuthenticated) {
-      setApartments([])
+      setComplexes([])
       setSelectedId(null)
       setLoading(false)
       return
@@ -64,12 +73,13 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     getFavorites()
       .then((res) => {
-        setApartments(res.items.map(toApartment))
+        setComplexes(res.items)
         setSelectedId(res.activeComplexId ?? res.items[0]?.id ?? null)
       })
       .finally(() => setLoading(false))
-  }, [isAuthenticated])
+  }, [isAuthenticated, isGuest])
 
+  const apartments = useMemo(() => complexes.map(toApartment), [complexes])
   const selectedIndex = apartments.findIndex((a) => a.id === selectedId)
   const selected = selectedIndex >= 0 ? apartments[selectedIndex] : null
 
@@ -79,33 +89,62 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       if (!apt) return
       setSelectedId(apt.id)
       setSearchModal(false)
-      void setActiveComplex(apt.id)
+      if (isGuest) setGuestActiveId(apt.id)
+      else void setActiveComplex(apt.id)
     },
-    [apartments],
+    [apartments, isGuest],
   )
 
-  const addFavorite = useCallback(async (complexId: string) => {
-    const res = await apiAddFavorite(complexId)
-    setApartments(res.items.map(toApartment))
-    setSelectedId(complexId)
-    setSearchModal(false)
-    void setActiveComplex(complexId)
-  }, [])
+  const addFavorite = useCallback(
+    async (complex: ApiComplex) => {
+      if (isGuest) {
+        setComplexes((prev) => {
+          if (prev.some((c) => c.id === complex.id)) return prev
+          const next = [...prev, complex]
+          setGuestFavorites(next)
+          return next
+        })
+        setSelectedId(complex.id)
+        setSearchModal(false)
+        setGuestActiveId(complex.id)
+        return
+      }
+      const res = await apiAddFavorite(complex.id)
+      setComplexes(res.items)
+      setSelectedId(complex.id)
+      setSearchModal(false)
+      void setActiveComplex(complex.id)
+    },
+    [isGuest],
+  )
 
-  const removeFavorite = useCallback(async (complexId: string) => {
-    await apiRemoveFavorite(complexId)
-    setApartments((prev) => prev.filter((a) => a.id !== complexId))
-    setSelectedId((prev) => (prev === complexId ? null : prev))
-  }, [])
+  const removeFavorite = useCallback(
+    async (complexId: string) => {
+      if (isGuest) {
+        setComplexes((prev) => {
+          const next = prev.filter((c) => c.id !== complexId)
+          setGuestFavorites(next)
+          return next
+        })
+        setSelectedId((prev) => (prev === complexId ? null : prev))
+        return
+      }
+      await apiRemoveFavorite(complexId)
+      setComplexes((prev) => prev.filter((c) => c.id !== complexId))
+      setSelectedId((prev) => (prev === complexId ? null : prev))
+    },
+    [isGuest],
+  )
 
   // 선택돼 있던 관심 아파트가 삭제되면(또는 목록이 비어 있다가 채워지면) 남은 것 중 첫 번째를 자동 선택한다.
   useEffect(() => {
     if (selectedId === null && apartments.length > 0) {
       const fallbackId = apartments[0].id
       setSelectedId(fallbackId)
-      void setActiveComplex(fallbackId)
+      if (isGuest) setGuestActiveId(fallbackId)
+      else void setActiveComplex(fallbackId)
     }
-  }, [selectedId, apartments])
+  }, [selectedId, apartments, isGuest])
 
   const value: ApartmentContextValue = {
     apartments,

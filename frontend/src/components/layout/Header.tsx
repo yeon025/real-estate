@@ -5,7 +5,7 @@ import { HeaderShell } from './HeaderShell'
 
 export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
   const { selected } = useApartment()
-  const { user } = useAuth()
+  const { user, isGuest } = useAuth()
 
   return (
     <HeaderShell
@@ -34,7 +34,9 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             <img src={bellIcon} alt="" className="size-[18px]" />
           </button>
 
-          <span className="hidden text-[12px] font-bold text-text-primary sm:inline">{user?.name ?? ''}</span>
+          <span className="hidden text-[12px] font-bold text-text-primary sm:inline">
+            {user?.name ?? (isGuest ? '게스트' : '')}
+          </span>
         </>
       }
     />

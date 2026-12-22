@@ -31,3 +31,18 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "ADMIN_ONLY", "message": "관리자 권한이 필요합니다."})
     return user
+
+
+async def get_current_user_optional(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """토큰이 없거나 유효하지 않으면 401을 내지 않고 None(게스트)을 돌려준다.
+    로그인 없이도 쓸 수 있는 엔드포인트(/api/analysis)에서 쓴다."""
+    if credentials is None:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials)
+    except pyjwt.PyJWTError:
+        return None
+    return await db.get(User, int(payload["sub"]))

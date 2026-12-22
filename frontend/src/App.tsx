@@ -14,7 +14,15 @@ import { HistoryPage } from "./admin/pages/HistoryPage";
 import { ApiPage } from "./admin/pages/ApiPage";
 import { AdminSettingsPage } from "./admin/pages/AdminSettingsPage";
 
+// 대시보드/실거래/공시가/AI분석: 로그인 사용자뿐 아니라 게스트도 들어갈 수 있다.
 function RequireAuth({ children }: { children: React.ReactElement }) {
+  const { isAuthenticated, isGuest, loading } = useAuth();
+  if (loading) return null;
+  return isAuthenticated || isGuest ? children : <Navigate to="/login" replace />;
+}
+
+// 관리자 영역: 게스트는 토큰이 없어 관리자 API가 전부 401/403이 되므로, 여기엔 들여보내지 않는다.
+function RequireAdminAuth({ children }: { children: React.ReactElement }) {
   const { isAuthenticated, loading } = useAuth();
   if (loading) return null;
   return isAuthenticated ? children : <Navigate to="/login" replace />;
@@ -64,49 +72,49 @@ function AppRoutes() {
       <Route
         path="/admin/dashboard"
         element={
-          <RequireAuth>
+          <RequireAdminAuth>
             <AdminDashboardPage />
-          </RequireAuth>
+          </RequireAdminAuth>
         }
       />
       <Route
         path="/admin/status"
         element={
-          <RequireAuth>
+          <RequireAdminAuth>
             <DataStatusPage />
-          </RequireAuth>
+          </RequireAdminAuth>
         }
       />
       <Route
         path="/admin/collect"
         element={
-          <RequireAuth>
+          <RequireAdminAuth>
             <CollectionPage />
-          </RequireAuth>
+          </RequireAdminAuth>
         }
       />
       <Route
         path="/admin/history"
         element={
-          <RequireAuth>
+          <RequireAdminAuth>
             <HistoryPage />
-          </RequireAuth>
+          </RequireAdminAuth>
         }
       />
       <Route
         path="/admin/api"
         element={
-          <RequireAuth>
+          <RequireAdminAuth>
             <ApiPage />
-          </RequireAuth>
+          </RequireAdminAuth>
         }
       />
       <Route
         path="/admin/settings"
         element={
-          <RequireAuth>
+          <RequireAdminAuth>
             <AdminSettingsPage />
-          </RequireAuth>
+          </RequireAdminAuth>
         }
       />
       <Route path="*" element={<Navigate to="/login" replace />} />

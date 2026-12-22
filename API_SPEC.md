@@ -6,6 +6,7 @@
 
 - Base URL: 백엔드 `http://127.0.0.1:8000` (docker-compose 기준), 프론트는 `VITE_API_BASE_URL`로 지정 (기본값 `http://127.0.0.1:8000`)
 - 인증: `Authorization: Bearer <accessToken>` 헤더. `[인증]` 표시된 엔드포인트에 필요.
+- `[인증 선택]`: 토큰이 없어도(게스트) 호출할 수 있고, 있으면 그 사용자 기준으로 동작이 달라짐.
 - 관리자: `[관리자]` 표시된 엔드포인트는 `role=admin`인 사용자만 호출 가능 (아니면 `403 ADMIN_ONLY`)
 - 에러 응답: 전부 `{"detail": {"code": "SOME_CODE", "message": "사람이 읽을 설명"}}` 형태
 - 금액: 전부 **숫자(만원 단위)**. "17억 2,500만" 같은 표시용 문자열은 서버가 만들지 않고, 프론트의 `src/utils/format.ts`(`formatWon`/`formatArea`/`formatFloor`/`formatDate`)가 포맷함
@@ -15,15 +16,16 @@
 
 ## 0. 프론트엔드 페이지 경로
 
-라우터는 `HashRouter` — 실제 브라우저 주소는 `http://localhost:5173/#경로` 형태 (예: `/dashboard` → `http://localhost:5173/#/dashboard`). `/login`, `/auth/callback`, 그 외 전부(`*`)를 제외한 모든 경로는 비로그인 상태로 접근하면 `/login`으로 리다이렉트됨 (`RequireAuth`).
+라우터는 `HashRouter` — 실제 브라우저 주소는 `http://localhost:5173/#경로` 형태 (예: `/dashboard` → `http://localhost:5173/#/dashboard`). `/login`, `/auth/callback`, 그 외 전부(`*`)를 제외한 모든 경로는 비로그인 상태로 접근하면 `/login`으로 리다이렉트됨.
 
 | 경로               | 설명                                                                 | 사용 API                                                                                                                                                                                         |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/login`           | 구글 로그인 시작 화면                                                | `GET /api/auth/google/login`                                                                                                                                                                     |
+| `/login`           | 구글 로그인 시작 화면 + "게스트로 둘러보기" 버튼                    | `GET /api/auth/google/login`                                                                                                                                                                     |
 | `/auth/callback`   | 구글 로그인 성공 후 `token` 쿼리를 받아 저장하고 `/dashboard`로 이동 | -                                                                                                                                                                                                |
 | `/dashboard`       | 관심 단지 요약 카드, 가격 추이, 최근 거래                            | `GET /api/auth/me`, `GET /api/complexes/favorites`, `GET /api/complexes/{complex_id}/transactions`, `GET /api/complexes/{complex_id}/monthly`, `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history` |
 | `/transactions`    | 실거래가 분석 (매매/전세/월세 통계·추이·목록)                        | `GET /api/complexes/{complex_id}/transactions`, `GET /api/complexes/{complex_id}/monthly`, `GET /api/complexes/{complex_id}/stats`, `GET /api/complexes/{complex_id}/areas`                      |
-| `/official-value`  | 공시가격 분석 (동/호별 연도 추이)                                    | `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history`, `GET`/`PUT /api/complexes/{complex_id}/official-price/preferred-unit`          |
+| `/official-value`  | 공시가격 분석 (동/호별 연도 추이). 게스트는 선호 동/호 저장 불가(버튼 비활성화) | `GET /api/complexes/{complex_id}/official-price/units`, `GET /api/complexes/{complex_id}/official-price/history`, `GET`/`PUT /api/complexes/{complex_id}/official-price/preferred-unit`          |
+| `/ai-analysis`     | 자연어 질문 기반 AI 분석. 게스트도 호출 가능하나 IP당 빈도 제한      | `POST /api/analysis`                                                                                                                                                                             |
 | `/admin`           | `/admin/dashboard`로 리다이렉트                                      | -                                                                                                                                                                                                |
 | `/admin/dashboard` | 관리자 대시보드 (수집 현황 요약)                                     | `GET /api/admin/datasets`, `GET /api/admin/external-apis`, `GET /api/admin/jobs`                                                                                                                 |
 | `/admin/status`    | 데이터 현황 (서울 구별 지도/표, 구 상세 월별 저장 현황)             | `GET /api/admin/coverage/summary`, `GET /api/admin/coverage/{sgg_cd}/months`, `GET /api/admin/jobs` (구 상세의 최근 작업)       |
@@ -32,8 +34,6 @@
 | `/admin/api`       | 외부 API 연결 상태/테스트                                            | `GET /api/admin/external-apis`, `POST /api/admin/external-apis/{kind}/test`                                                                                                                      |
 | `/admin/settings`  | 관리자 프로필 · 알림 설정                                            | `GET /api/admin/profile`, `GET /api/admin/notification-settings`, `PATCH /api/admin/notification-settings`                                                                                       |
 | `*` (그 외 전부)   | `/login`으로 리다이렉트                                              | -                                                                                                                                                                                                |
-
-관리자 라우트는 로그인 여부만 `RequireAuth`로 가드하고 `role=admin` 여부는 프론트에서 따로 검사하지 않음 — 일반 사용자가 관리자 페이지에 들어가도 화면은 열리지만, 그 안에서 호출하는 `/api/admin/*`는 백엔드가 `403 ADMIN_ONLY`로 막아서 데이터가 비어 보임.
 
 ---
 
@@ -420,14 +420,85 @@ Response `404` — 즐겨찾기하지 않은 단지에 호출한 경우
 
 ---
 
-## 4. 관리자 — 데이터 수집 `[관리자]`
+## 4. AI 분석
+
+---
+
+### `POST /api/analysis` `[인증 선택]`
+
+자연어 질문 → (LLM이 내부 DB/외부 공시가격 자료 중 필요한 것을 Tool로 조회) → 근거와 출처가 붙은 분석 결과. 질문·답변은 어디에도 저장하지 않는다.
+
+로그인 없이(게스트) 호출할 수 있다 — 이때 IP 해시 기준으로 아래 레이트리밋이 걸린다. 로그인 사용자는 레이트리밋이 없다.
+
+Body
+
+```json
+{ "complexId": "A10027875", "question": "2025년에 이 아파트 매매가격이 상승한 이유가 뭐야?" }
+```
+
+`question`은 2~500자.
+
+Response `200`
+
+```json
+{
+  "question": "...",
+  "complexId": "A10027875",
+  "complexName": "...",
+  "summary": "...",
+  "detail": "...",
+  "confirmedFacts": [{ "text": "...", "sourceIds": ["sale_transactions"] }],
+  "possibleCauses": [{ "text": "...", "sourceIds": ["..."] }],
+  "unverified": ["..."],
+  "clarificationQuestion": null,
+  "verdict": "...",
+  "report": "...",
+  "sources": ["..."],
+  "toolsUsed": [{ "name": "...", "args": {}, "status": "ok", "durationMs": 120, "note": null }],
+  "meta": {
+    "llmCalls": 2,
+    "toolCalls": 3,
+    "followupCalls": 0,
+    "elapsedMs": 4200,
+    "warnings": [],
+    "supplemented": false
+  }
+}
+```
+
+Response `404` — 단지 없음
+
+```json
+{ "detail": { "code": "COMPLEX_NOT_FOUND", "message": "사람이 읽을 설명" } }
+```
+
+Response `429` — 게스트가 레이트리밋을 넘긴 경우 (로그인 사용자에겐 발생하지 않음)
+
+```json
+{ "detail": { "code": "GUEST_RATE_LIMITED", "message": "게스트는 10분에 2회까지 분석할 수 있어요. 잠시 후 다시 시도하거나 로그인해주세요." } }
+```
+
+Response `503` — LLM 미설정
+
+```json
+{ "detail": { "code": "LLM_NOT_CONFIGURED", "message": "사람이 읽을 설명" } }
+```
+
+Response `502` — LLM 호출 실패(`LLM_ERROR`) 또는 내부 데이터 조회 실패(`ANALYSIS_DATA_UNAVAILABLE`)
+
+Response `504` — 분석 시간 초과
+
+```json
+{ "detail": { "code": "ANALYSIS_TIMEOUT", "message": "사람이 읽을 설명" } }
+```
+
+---
+
+## 5. 관리자 — 데이터 수집 `[관리자]`
 
 전부 `/api/admin` 하위, `role=admin` 필요.
 
 `/collect/{kind}/call`·`/collect/apply`(실제 수집)가 지원하는 `kind`: `sale` · `rent` · `complex_list` · `complex_info` · `rematch` (5개)
-
-- **`official_price`(공시가격)는 지원하지 않음** — 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로 바뀌어 이 파이프라인으로는 더 이상 수집하지 않는다(3장 공시가격 API 참고). `POST /api/admin/external-apis/{kind}/test`(연결 테스트)에서만 유효한 값이고, `/collect/official_price/call`을 호출하면 `400 INVALID_KIND`.
-- **`rematch`는 외부 API를 호출하지 않음** — 이미 저장된 매매/전월세 거래 중 단지와 연결되지 않은(`complex_id IS NULL`) 것만 DB 안에서 다시 매칭해 본다(단지 기본정보(`complex_info`)를 뒤늦게 채운 뒤 돌리면 효과가 있다). `call()`의 `params`는 `{"sgg_cd": "11680", "target": "sale"}`(`target`은 `sale`|`rent`) 형태이고, `apply()`는 새로 연결되는 거래의 `complex_id`만 채운다 — 기존에 연결된 거래나 가격 등 다른 값은 건드리지 않는다.
 
 ---
 
@@ -720,7 +791,7 @@ Response `200`
 
 ---
 
-## 5. 외부 공식 API 연동 테스트 패스스루
+## 6. 외부 공식 API 연동 테스트 패스스루
 
 인증 불필요. 국토교통부/브이월드 **원본 응답을 그대로** 돌려주는 구현 확인용 엔드포인트 — 고정된 응답 스키마 없음(각 공식 API 문서 참고). 프론트는 호출하지 않음.
 

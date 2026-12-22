@@ -13,7 +13,7 @@ export function AiAnalysisPage() {
   const selectedId = selected?.id ?? null
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<AnalysisResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; code?: string } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   const cancel = useCallback(() => {
@@ -46,8 +46,8 @@ export function AiAnalysisPage() {
       setResult(res)
     } catch (e) {
       if (controller.signal.aborted) return
-      if (e instanceof ApiError) setError(errorMessage(e.code, e.message))
-      else setError('분석 요청에 실패했습니다. 네트워크 상태를 확인해주세요.')
+      if (e instanceof ApiError) setError({ message: errorMessage(e.code, e.message), code: e.code })
+      else setError({ message: '분석 요청에 실패했습니다. 네트워크 상태를 확인해주세요.' })
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null
@@ -71,7 +71,7 @@ export function AiAnalysisPage() {
       <QuestionComposer running={running} onSubmit={(q) => void submit(q)} onCancel={cancel} />
 
       {running && <RunStatus />}
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error.message} code={error.code} />}
       {result && <AnswerView result={result} />}
     </AppShell>
   )
