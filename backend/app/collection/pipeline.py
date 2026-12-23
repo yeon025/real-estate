@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import column, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -35,6 +35,44 @@ _REMATCH_TABLES = {"sale": SaleTransaction, "rent": RentTransaction}
 MAX_PAGES = 50  # 한 번의 수집 요청이 과도하게 많은 페이지를 반복 호출하지 않도록 하는 안전장치
 PAGE_RETRY_ATTEMPTS = 3  # 공공데이터 API가 일시적으로 (레이트리밋 등) 빈/오류 응답을 주는 경우를 대비한 재시도 횟수
 PAGE_RETRY_DELAY_SEC = 0.5
+
+# 용량 관리: Supabase 무료 플랜(500MB)에서 collection_jobs가 원본 응답/파싱 결과로 비대해지는 것을 막는다.
+# - 미리보기(previewed) 후 이 기간 안에 저장하지 않으면 만료되어 parsed_items가 비워진다.
+# - 원본 응답(raw_response)은 실패/일부 제외 job만, 앞부분 RAW_RESPONSE_KEEP_CHARS 자까지만 남긴다.
+PREVIEW_TTL = timedelta(days=7)
+RAW_RESPONSE_KEEP_CHARS = 5000
+PREVIEW_EXPIRED_TITLE = "미리보기 만료"
+PREVIEW_EXPIRED_DETAIL = "미리보기 후 7일 안에 저장하지 않아 만료되었습니다. 다시 수집해 주세요."
+
+
+def _clip_raw(raw: str | None) -> str | None:
+    if raw is not None and len(raw) > RAW_RESPONSE_KEEP_CHARS:
+        return raw[:RAW_RESPONSE_KEEP_CHARS]
+    return raw
+
+
+def _mark_expired(job: CollectionJob) -> None:
+    """저장되지 않은 미리보기를 만료 처리한다. state를 failed로 두어 기존 UI의 '같은 조건으로 재시도'를 그대로 쓴다."""
+    job.state = "failed"
+    job.parsed_items = None
+    job.raw_response = _clip_raw(job.raw_response)
+    job.error_title = f"{job.error_title} / {PREVIEW_EXPIRED_TITLE}"[:200] if job.error_title else PREVIEW_EXPIRED_TITLE
+    job.error_detail = f"{job.error_detail}\n{PREVIEW_EXPIRED_DETAIL}"[:1000] if job.error_detail else PREVIEW_EXPIRED_DETAIL
+
+
+async def expire_stale_previews(db: AsyncSession) -> int:
+    """PREVIEW_TTL이 지난 previewed job을 만료 처리하고 건수를 돌려준다. 별도 스케줄러 없이 call() 시작 시 호출된다."""
+    cutoff = datetime.now(timezone.utc) - PREVIEW_TTL
+    stale = (
+        await db.execute(
+            select(CollectionJob).where(CollectionJob.state == "previewed", CollectionJob.requested_at < cutoff)
+        )
+    ).scalars().all()
+    for job in stale:
+        _mark_expired(job)
+    if stale:
+        await db.commit()
+    return len(stale)
 
 
 def _empty_result_detail(kind: str, params: dict) -> str:
@@ -166,6 +204,17 @@ async def _sale_rent_precondition_warning(db: AsyncSession, lawd_cd: str | None)
 
 
 async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수동") -> CollectionJob:
+    await expire_stale_previews(db)
+    job = await _call(db, kind=kind, params=params, method=method)
+    # 실패한 job의 원본 응답은 디버깅용으로 앞부분만 보관한다 (previewed는 저장 시점에 정리된다).
+    if job.state == "failed" and job.raw_response and len(job.raw_response) > RAW_RESPONSE_KEEP_CHARS:
+        job.raw_response = _clip_raw(job.raw_response)
+        await db.commit()
+        await db.refresh(job)
+    return job
+
+
+async def _call(db: AsyncSession, *, kind: str, params: dict, method: str = "수동") -> CollectionJob:
     if kind not in KINDS:
         raise PipelineError(f"알 수 없는 kind: {kind}")
 
@@ -433,6 +482,10 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
         raise PipelineError("job을 찾을 수 없습니다.")
     if job.state != "previewed":
         raise PipelineError(f"previewed 상태의 job만 반영할 수 있습니다 (현재: {job.state}).")
+    if job.requested_at < datetime.now(timezone.utc) - PREVIEW_TTL:
+        _mark_expired(job)
+        await db.commit()
+        raise PipelineError(f"{PREVIEW_EXPIRED_TITLE}: {PREVIEW_EXPIRED_DETAIL}")
 
     items = job.parsed_items or []
     inserted = 0
@@ -443,7 +496,9 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
             complex_id = await match_complex_id(
                 db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
             )
-            row = {**item, "complex_id": complex_id, "raw_response": item, "source_job_id": job.id}
+            # raw_response는 정규화 컬럼과 같은 내용을 한 번 더 저장하던 중복이라 더 이상 채우지 않는다
+            # (NOT NULL 컬럼이라 빈 객체만 넣고, 컬럼 자체는 이후 마이그레이션으로 삭제한다).
+            row = {**item, "complex_id": complex_id, "raw_response": {}, "source_job_id": job.id}
             # xmax = 0 이면 이번 커맨드에서 새로 생긴(INSERT) 행, 아니면 기존 행을 UPDATE한 것
             # (실제 Postgres에서 직접 검증한 트릭: xmin은 insert/update 모두 0이 아니라 구분에 못 씀)
             result = await db.execute(
@@ -466,7 +521,7 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
             complex_id = await match_complex_id(
                 db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
             )
-            row = {**item, "complex_id": complex_id, "raw_response": item, "source_job_id": job.id}
+            row = {**item, "complex_id": complex_id, "raw_response": {}, "source_job_id": job.id}
             result = await db.execute(
                 pg_insert(RentTransaction)
                 .values(**row)
@@ -552,6 +607,10 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
     job.added_count = inserted
     job.updated_count = updated
     job.state = "success" if not job.failed_count else "warning"
+    # 저장이 끝났으므로 parsed_items는 더 필요 없다 (거래 테이블/단지 테이블에 이미 들어갔다).
+    job.parsed_items = None
+    # 원본 응답은 성공 시 버리고, 일부 제외(warning)일 때만 앞부분을 남긴다.
+    job.raw_response = None if job.state == "success" else _clip_raw(job.raw_response)
     await db.commit()
     await db.refresh(job)
     return job

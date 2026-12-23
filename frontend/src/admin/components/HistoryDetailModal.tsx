@@ -135,7 +135,11 @@ export function HistoryDetailModal({
               <b className="font-normal text-[#586476]">raw</b>
             </div>
             <pre className="scroll-hover mx-[18px] max-h-[254px] overflow-auto whitespace-pre rounded-md border border-[#28313d] bg-[#0b1017] p-[16px] font-mono text-[10px] leading-[1.65] text-[#8eb9e8]">
-              <code>{formatRawResponse(job.rawResponse)}</code>
+              <code>
+                {job.state === 'success' && !job.rawResponse
+                  ? '(성공한 수집은 저장 용량을 아끼기 위해 원본 응답을 보관하지 않습니다)'
+                  : formatRawResponse(job.rawResponse)}
+              </code>
             </pre>
             {retryResult && <p className="mx-[18px] mt-2.5 text-[11px] text-[#8b96a7]">{retryResult}</p>}
             <div className="m-[18px] flex justify-end gap-1.5">

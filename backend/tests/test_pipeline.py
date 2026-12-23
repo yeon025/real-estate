@@ -132,3 +132,60 @@ async def test_jobs_are_logged_for_history_view(db_session, mock_sale_api):
     jobs = await pipeline.list_jobs(db_session, kind="sale", state=None, page=1, size=50)
     assert any(j.id == job.id for j in jobs)
     assert all(j.kind == "sale" for j in jobs)
+
+
+async def test_apply_clears_parsed_items_and_raw_response_on_success(db_session, mock_sale_api):
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    assert job.parsed_items and job.raw_response  # 미리보기 중에는 저장 버튼용으로 유지된다
+
+    applied = await pipeline.apply(db_session, job_id=job.id)
+
+    assert applied.state == "success"
+    assert applied.parsed_items is None
+    assert applied.raw_response is None
+    row = (
+        await db_session.execute(select(SaleTransaction).where(SaleTransaction.apt_nm == "은마", SaleTransaction.sgg_cd == "99999"))
+    ).scalar_one()
+    assert row.raw_response == {}  # 정규화 컬럼과 중복되던 원본은 더 이상 저장하지 않는다
+
+
+async def test_stale_preview_cannot_be_applied_and_is_marked_expired(db_session, mock_sale_api):
+    from datetime import datetime, timedelta, timezone
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    job.requested_at = datetime.now(timezone.utc) - pipeline.PREVIEW_TTL - timedelta(minutes=1)
+    await db_session.commit()
+
+    with pytest.raises(PipelineError):
+        await pipeline.apply(db_session, job_id=job.id)
+
+    await db_session.refresh(job)
+    assert job.state == "failed"  # 기존 UI의 '같은 조건으로 재시도'를 그대로 쓸 수 있다
+    assert job.parsed_items is None
+    assert "만료" in job.error_title
+
+
+async def test_call_expires_stale_previews_of_other_jobs(db_session, mock_sale_api):
+    from datetime import datetime, timedelta, timezone
+
+    old = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    old.requested_at = datetime.now(timezone.utc) - pipeline.PREVIEW_TTL - timedelta(days=1)
+    await db_session.commit()
+
+    await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202410"})
+
+    await db_session.refresh(old)
+    assert old.state == "failed" and old.parsed_items is None
+
+
+async def test_failed_job_raw_response_is_clipped(db_session, monkeypatch):
+    big_error_xml = "<OpenAPI_ServiceResponse>" + "x" * 20000 + "</OpenAPI_ServiceResponse>"
+
+    async def _fake(lawd_cd, deal_ymd, page_no=1, num_of_rows=100):
+        return {"ok": True, "status_code": 400, "content_type": "application/xml", "json": None, "raw": big_error_xml}
+
+    monkeypatch.setattr(apartment_sale_service, "get_apartment_sales", _fake)
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    assert job.state == "failed"
+    assert len(job.raw_response) == pipeline.RAW_RESPONSE_KEEP_CHARS
