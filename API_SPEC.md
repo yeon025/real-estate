@@ -9,7 +9,7 @@
 - `[인증 선택]`: 토큰이 없어도(게스트) 호출할 수 있고, 있으면 그 사용자 기준으로 동작이 달라짐.
 - 관리자: `[관리자]` 표시된 엔드포인트는 `role=admin`인 사용자만 호출 가능 (아니면 `403 ADMIN_ONLY`)
 - 에러 응답: 전부 `{"detail": {"code": "SOME_CODE", "message": "사람이 읽을 설명"}}` 형태
-- 금액: 전부 **숫자(만원 단위)**. "17억 2,500만" 같은 표시용 문자열은 서버가 만들지 않고, 프론트의 `src/utils/format.ts`(`formatWon`/`formatArea`/`formatFloor`/`formatDate`)가 포맷함
+- 금액: 전부 **숫자(만원 단위)**. "17억 2,500만" 같은 표시용 문자열은 서버가 만들지 않고 프론트에서 포맷함
 - 인증 공통 에러: 토큰 없음 `401 NO_TOKEN`, 토큰 무효 `401 INVALID_TOKEN`, 사용자 없음 `401 USER_NOT_FOUND`
 
 ---
@@ -53,17 +53,6 @@ Response `200`
 }
 ```
 
-Response `503` — `GOOGLE_CLIENT_ID` 미설정
-
-```json
-{
-  "detail": {
-    "code": "GOOGLE_OAUTH_NOT_CONFIGURED",
-    "message": "사람이 읽을 설명"
-  }
-}
-```
-
 ---
 
 ### `GET /api/auth/google/callback`
@@ -72,9 +61,7 @@ Response `503` — `GOOGLE_CLIENT_ID` 미설정
 
 Query: `code` (string, 구글이 부여), `state` (string)
 
-Response `307` — 성공 시 `{FRONTEND_URL}/#/auth/callback?token={JWT}`로 리다이렉트 (프론트의 `AuthCallbackPage`가 `token` 쿼리를 받아 저장)
-
-Response `307` — 실패 시 `{FRONTEND_URL}/#/login?error=google_auth_failed`로 리다이렉트
+Response `307` — 성공 시 `{FRONTEND_URL}/#/auth/callback?token={JWT}`로 리다이렉트 (프론트가 `token` 쿼리를 받아 저장)
 
 ---
 
@@ -102,13 +89,7 @@ Response `200`
 }
 ```
 
-최초 로그인 시 사용자 자동 생성 (`.env`의 `ADMIN_EMAILS`에 있으면 `role=admin`).
-
-Response `401` — 실패 시
-
-```json
-{ "detail": { "code": "GOOGLE_AUTH_FAILED", "message": "사람이 읽을 설명" } }
-```
+최초 로그인 시 사용자 자동 생성 (관리자로 등록된 이메일이면 `role=admin`).
 
 ---
 
@@ -176,12 +157,6 @@ Response `200`
 
 위 `GET /api/complexes/search`의 `items[]`와 동일한 단지 객체
 
-Response `404`
-
-```json
-{ "detail": { "code": "COMPLEX_NOT_FOUND", "message": "사람이 읽을 설명" } }
-```
-
 ---
 
 ### `GET /api/complexes/favorites` `[인증]`
@@ -218,12 +193,6 @@ Response `201`
 
 `GET /api/complexes/favorites`와 동일한 스키마(갱신된 목록)
 
-Response `404`
-
-```json
-{ "detail": { "code": "COMPLEX_NOT_FOUND", "message": "사람이 읽을 설명" } }
-```
-
 ---
 
 ### `DELETE /api/complexes/favorites/{complex_id}` `[인증]`
@@ -246,13 +215,7 @@ Response `200`
 { "activeComplexId": "A10025675" }
 ```
 
-`users.last_active_complex`에 저장되어 이후 `GET /api/auth/me`에도 반영됨.
-
-Response `404`
-
-```json
-{ "detail": { "code": "COMPLEX_NOT_FOUND", "message": "사람이 읽을 설명" } }
-```
+이후 `GET /api/auth/me`에도 반영됨.
 
 ---
 
@@ -348,7 +311,7 @@ Response `200`
 { "areas": [59.98, 74.82, 84.97, 114.83] }
 ```
 
-이 단지의 매매·전월세 실거래(`sale_transactions`/`rent_transactions`)에 실제로 존재하는 `excluUseAr` 값만 중복 제거·오름차순 정렬해 반환 (소수점 둘째 자리).
+이 단지의 매매·전월세 실거래에 실제로 존재하는 `excluUseAr` 값만 중복 제거·오름차순 정렬해 반환 (소수점 둘째 자리).
 
 ---
 
@@ -363,7 +326,7 @@ Response `200`
 }
 ```
 
-데이터가 있는 가장 최근 연도(`year`, 최대 6년 전까지 역순 탐색) 기준으로 동/호 목록만 반환. 브이월드 호출 실패 시 `502 OFFICIAL_PRICE_API_ERROR`, 단지에 PNU(주소/법정동코드) 정보가 없으면 `422 PNU_UNAVAILABLE`.
+데이터가 있는 가장 최근 연도(`year`, 최대 6년 전까지 역순 탐색) 기준으로 동/호 목록만 반환.
 
 ---
 
@@ -381,7 +344,7 @@ Response `200`
 }
 ```
 
-`changePct`는 같은 동/호 안에서만 전년 대비로 계산 (전년도 데이터가 없으면 `null`). 에러 코드는 `official-price/units`와 동일.
+`changePct`는 같은 동/호 안에서만 전년 대비로 계산 (전년도 데이터가 없으면 `null`).
 
 ---
 
@@ -411,13 +374,7 @@ Response `200`
 { "dongNm": "109", "hoNm": "1001" }
 ```
 
-즐겨찾기(`user_favorite_complexes`)에 추가한 단지에 한해서만 저장 가능.
-
-Response `404` — 즐겨찾기하지 않은 단지에 호출한 경우
-
-```json
-{ "detail": { "code": "COMPLEX_NOT_FAVORITED", "message": "사람이 읽을 설명" } }
-```
+즐겨찾기에 추가한 단지에 한해서만 저장 가능.
 
 ---
 
@@ -467,32 +424,6 @@ Response `200`
 }
 ```
 
-Response `404` — 단지 없음
-
-```json
-{ "detail": { "code": "COMPLEX_NOT_FOUND", "message": "사람이 읽을 설명" } }
-```
-
-Response `429` — 게스트가 레이트리밋을 넘긴 경우 (로그인 사용자에겐 발생하지 않음)
-
-```json
-{ "detail": { "code": "GUEST_RATE_LIMITED", "message": "게스트는 10분에 2회까지 분석할 수 있어요. 잠시 후 다시 시도하거나 로그인해주세요." } }
-```
-
-Response `503` — LLM 미설정
-
-```json
-{ "detail": { "code": "LLM_NOT_CONFIGURED", "message": "사람이 읽을 설명" } }
-```
-
-Response `502` — LLM 호출 실패(`LLM_ERROR`) 또는 내부 데이터 조회 실패(`ANALYSIS_DATA_UNAVAILABLE`)
-
-Response `504` — 분석 시간 초과
-
-```json
-{ "detail": { "code": "ANALYSIS_TIMEOUT", "message": "사람이 읽을 설명" } }
-```
-
 ---
 
 ## 5. 관리자 — 데이터 수집 `[관리자]`
@@ -531,7 +462,7 @@ Response `200`
 
 Query: `kind`, `state`, `sgg` (시군구 코드 5자리), `page` (기본 1), `size` (기본 20) — 전부 선택
 
-`sggCd`/`dealYmd`는 작업의 `request_params`(lawd_cd·sigungu_code·sgg_cd, deal_ymd)에서 뽑은 대상 지역·월이며, 해당 값이 없는 작업(단지 상세 등)은 `null`.
+`sggCd`/`dealYmd`는 작업의 대상 지역·월이며, 해당 값이 없는 작업(단지 상세 등)은 `null`.
 
 Response `200`
 
@@ -630,12 +561,6 @@ Response `200`
 }
 ```
 
-Response `404`
-
-```json
-{ "detail": { "code": "JOB_NOT_FOUND", "message": "사람이 읽을 설명" } }
-```
-
 ---
 
 ### `POST /api/admin/collect/{kind}/call`
@@ -675,17 +600,11 @@ Response `200`
 
 `state`: `previewed`(정상, apply 가능) 또는 `failed`.
 
-Response `400` — 잘못된 `kind`
-
-```json
-{ "detail": { "code": "INVALID_KIND", "message": "사람이 읽을 설명" } }
-```
-
 ---
 
 ### `POST /api/admin/collect/apply`
 
-`call()`이 만든 job을 실제 DB에 반영 (재호출 없음 — call 시점 파싱 데이터 그대로 사용)
+앞서 만든 job을 실제 DB에 반영 (재호출 없음 — 미리보기 시점 파싱 데이터 그대로 사용)
 
 Body
 
@@ -703,12 +622,6 @@ Response `200`
   "updatedCount": 3,
   "failedCount": 0
 }
-```
-
-Response `409` — `state=previewed`가 아닌 job 재적용
-
-```json
-{ "detail": { "code": "APPLY_FAILED", "message": "사람이 읽을 설명" } }
 ```
 
 ---
@@ -743,13 +656,12 @@ Response `200`
 Response `200`
 
 ```json
-{ "kind": "sale", "ok": true, "httpStatus": 200, "latencyMs": 200 }
-```
-
-Response `400` — 알 수 없는 `kind`
-
-```json
-{ "detail": { "code": "INVALID_KIND", "message": "사람이 읽을 설명" } }
+{
+  "kind": "sale",
+  "ok": true,
+  "httpStatus": 200,
+  "latencyMs": 200
+}
 ```
 
 ---
@@ -759,7 +671,13 @@ Response `400` — 알 수 없는 `kind`
 Response `200`
 
 ```json
-{ "id": 1, "name": "...", "email": "...", "role": "admin", "createdAt": "..." }
+{
+  "id": 1,
+  "name": "...",
+  "email": "...",
+  "role": "admin",
+  "createdAt": "..."
+}
 ```
 
 ---
@@ -769,7 +687,11 @@ Response `200`
 Response `200`
 
 ```json
-{ "failure": true, "complete": true, "weekly": false }
+{
+  "failure": true,
+  "complete": true,
+  "weekly": false
+}
 ```
 
 최초 조회 시 기본값으로 자동 생성.
@@ -781,13 +703,21 @@ Response `200`
 Body
 
 ```json
-{ "failure": true, "complete": true, "weekly": false }
+{
+  "failure": true,
+  "complete": true,
+  "weekly": false
+}
 ```
 
 Response `200`
 
 ```json
-{ "failure": true, "complete": true, "weekly": false }
+{
+  "failure": true,
+  "complete": true,
+  "weekly": false
+}
 ```
 
 ---
@@ -838,7 +768,7 @@ Response `200`
 }
 ```
 
-`favoriteCount`는 그 사용자의 관심 아파트 등록 수, `activeComplexName`은 `users.last_active_complex`가 가리키는 단지명(없으면 `null`). 목록 전체 건수(`total`)는 반환하지 않음(`/jobs`와 동일한 관례).
+`favoriteCount`는 그 사용자의 관심 아파트 등록 수, `activeComplexName`은 현재 활성 단지명(없으면 `null`). 목록 전체 건수(`total`)는 반환하지 않음(`/jobs`와 동일한 관례).
 
 ---
 
