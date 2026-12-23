@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import get_current_user
 from app.collection.parsing import normalize_official_price_item
 from app.db.models import Complex, RentTransaction, SaleTransaction, User, UserFavoriteComplex
+from app.db.queries import of_complex
 from app.db.session import get_db
 from app.services import official_price_service
 
@@ -169,10 +170,10 @@ async def get_complex(complex_id: str, db: AsyncSession = Depends(get_db)) -> di
 async def get_areas(complex_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     """해당 단지의 매매/전월세 실거래에 실제로 존재하는 전용면적만, 소수점 둘째 자리까지 그대로 반환한다."""
     sale_stmt = select(SaleTransaction.exclu_use_ar).where(
-        SaleTransaction.complex_id == complex_id, SaleTransaction.exclu_use_ar.isnot(None)
+        of_complex(SaleTransaction, complex_id), SaleTransaction.exclu_use_ar.isnot(None)
     )
     rent_stmt = select(RentTransaction.exclu_use_ar).where(
-        RentTransaction.complex_id == complex_id, RentTransaction.exclu_use_ar.isnot(None)
+        of_complex(RentTransaction, complex_id), RentTransaction.exclu_use_ar.isnot(None)
     )
     sale_areas = (await db.execute(sale_stmt)).scalars().all()
     rent_areas = (await db.execute(rent_stmt)).scalars().all()
@@ -192,7 +193,7 @@ async def get_transactions(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     if deal_type == "매매":
-        base_stmt = select(SaleTransaction).where(SaleTransaction.complex_id == complex_id)
+        base_stmt = select(SaleTransaction).where(of_complex(SaleTransaction, complex_id))
         base_stmt = _apply_period_filter(base_stmt, period, SaleTransaction.deal_year, SaleTransaction.deal_month)
         base_stmt = _apply_area_filter(base_stmt, area, SaleTransaction.exclu_use_ar)
         total = (await db.execute(select(func.count()).select_from(base_stmt.subquery()))).scalar_one()
@@ -228,7 +229,7 @@ async def get_transactions(
             for r in rows
         ]
     else:
-        base_stmt = select(RentTransaction).where(RentTransaction.complex_id == complex_id)
+        base_stmt = select(RentTransaction).where(of_complex(RentTransaction, complex_id))
         base_stmt = (
             base_stmt.where(RentTransaction.monthly_rent == 0)
             if deal_type == "전세"
@@ -287,7 +288,7 @@ async def get_stats(
             func.max(amount_col),
             func.min(amount_col),
             func.count(),
-        ).where(SaleTransaction.complex_id == complex_id)
+        ).where(of_complex(SaleTransaction, complex_id))
         stmt = _apply_period_filter(stmt, period, SaleTransaction.deal_year, SaleTransaction.deal_month)
         stmt = _apply_area_filter(stmt, area, SaleTransaction.exclu_use_ar)
     else:
@@ -298,7 +299,7 @@ async def get_stats(
             func.max(amount_col),
             func.min(amount_col),
             func.count(),
-        ).where(RentTransaction.complex_id == complex_id)
+        ).where(of_complex(RentTransaction, complex_id))
         stmt = stmt.where(RentTransaction.monthly_rent == 0) if deal_type == "전세" else stmt.where(
             RentTransaction.monthly_rent > 0
         )
@@ -336,7 +337,7 @@ async def get_monthly_series(
         avg_day = func.avg(SaleTransaction.deal_day)
         stmt = (
             select(*group_cols, func.avg(amount_col), func.count(), func.max(amount_col), func.min(amount_col), avg_day)
-            .where(SaleTransaction.complex_id == complex_id)
+            .where(of_complex(SaleTransaction, complex_id))
             .group_by(*group_cols)
             .order_by(*group_cols)
         )
@@ -349,7 +350,7 @@ async def get_monthly_series(
         avg_day = func.avg(RentTransaction.deal_day)
         stmt = (
             select(*group_cols, func.avg(amount_col), func.count(), func.max(amount_col), func.min(amount_col), avg_day)
-            .where(RentTransaction.complex_id == complex_id)
+            .where(of_complex(RentTransaction, complex_id))
             .group_by(*group_cols)
             .order_by(*group_cols)
         )

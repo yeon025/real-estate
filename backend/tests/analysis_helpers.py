@@ -4,12 +4,14 @@ from langchain_core.messages import AIMessage
 
 from app.analysis.agent import Claim, FinalAnswer
 from app.db.models import RentTransaction, SaleTransaction
+from tests.conftest import make_apartment
 
 
 async def add_sale(db, complex_id, y, m, d, amount, *, area=84.97, floor=5, cdeal=None):
+    apartment = await make_apartment(db, complex_id=complex_id)
     db.add(
         SaleTransaction(
-            complex_id=complex_id, apt_nm="테스트단지", sgg_cd="11680", umd_nm="개포동", jibun="1", exclu_use_ar=area,
+            apartment_id=apartment.id, sgg_cd="11680", exclu_use_ar=area,
             floor=floor, deal_year=y, deal_month=m, deal_day=d, deal_amount=amount, cdeal_type=cdeal,
         )
     )
@@ -17,9 +19,11 @@ async def add_sale(db, complex_id, y, m, d, amount, *, area=84.97, floor=5, cdea
 
 
 async def add_rent(db, complex_id, y, m, d, deposit, *, rent=0, area=84.97, floor=5, seq="S1"):
+    # apt_seq는 건물을 식별하므로, 같은 seq라도 단지가 다르면 다른 건물이 되도록 단지 id를 붙인다.
+    apartment = await make_apartment(db, complex_id=complex_id, apt_seq=f"{complex_id}:{seq}")
     db.add(
         RentTransaction(
-            complex_id=complex_id, apt_seq=seq, apt_nm="테스트단지", sgg_cd="11680", umd_nm="개포동", jibun="1",
+            apartment_id=apartment.id, sgg_cd="11680",
             exclu_use_ar=area, floor=floor, deal_year=y, deal_month=m, deal_day=d, deposit=deposit, monthly_rent=rent,
         )
     )

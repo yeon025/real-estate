@@ -22,7 +22,7 @@ from app.collection.parsing import (
     normalize_sale_item,
     parse_molit_xml,
 )
-from app.db.models import CollectionJob, Complex, RentTransaction, SaleTransaction
+from app.db.models import Apartment, CollectionJob, Complex, RentTransaction, SaleTransaction
 from app.services import (
     apartment_info_service,
     apartment_rent_service,
@@ -146,21 +146,33 @@ async def _rematch_call(db: AsyncSession, *, params: dict, method: str) -> Colle
     requested_at = datetime.now(timezone.utc)
     started = time.monotonic()
 
+    # 단지 연결(complex_id)은 거래가 아니라 건물(apartments)이 가진다. 아직 연결 안 된 건물을 찾고,
+    # 그 건물에 딸린 대상 테이블의 거래 수를 센다 (미리보기 건수 = 새로 연결될 거래 행 수).
     combos = (
         await db.execute(
-            select(table.apt_nm, table.umd_nm, table.jibun, func.count())
-            .where(table.sgg_cd == sgg_cd, table.complex_id.is_(None))
-            .group_by(table.apt_nm, table.umd_nm, table.jibun)
+            select(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun, func.count(table.id))
+            .select_from(table)
+            .join(Apartment, Apartment.id == table.apartment_id)
+            .where(Apartment.sgg_cd == sgg_cd, Apartment.complex_id.is_(None))
+            .group_by(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun)
         )
     ).all()
 
     parsed_items: list[dict] = []
     for apt_nm, umd_nm, jibun, row_count in combos:
-        kapt_code = await match_complex_id(db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=umd_nm, jibun=jibun)
+        kapt_code = await match_complex_id(
+            db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=umd_nm or None, jibun=jibun or None
+        )
         if kapt_code is None:
             continue
         parsed_items.append(
-            {"apt_nm": apt_nm, "umd_nm": umd_nm, "jibun": jibun, "kapt_code": kapt_code, "row_count": row_count}
+            {
+                "apt_nm": apt_nm,
+                "umd_nm": umd_nm or None,
+                "jibun": jibun or None,
+                "kapt_code": kapt_code,
+                "row_count": row_count,
+            }
         )
 
     job = CollectionJob(
@@ -476,6 +488,59 @@ async def _call(db: AsyncSession, *, kind: str, params: dict, method: str = "수
     return job
 
 
+# 거래 행이 아니라 apartments(건물)에 저장되는 필드. 거래 테이블에는 apartment_id만 남는다.
+_APARTMENT_FIELDS = ("apt_nm", "umd_nm", "jibun", "build_year", "apt_seq")
+
+
+async def _resolve_apartment(db: AsyncSession, item: dict, cache: dict) -> int:
+    """거래 한 건이 속한 건물(apartments) id를 돌려준다. 없으면 만든다.
+    전월세는 apt_seq(공식 건물 고유코드)가 있으면 그걸로, 없으면 (시군구, 법정동, 지번, 건물명)으로 식별한다
+    (매매는 apt_seq가 없어 항상 후자). 같은 apply 안에서는 건물당 한 번만 조회/매칭한다."""
+    apt_seq = item.get("apt_seq") or ""
+    sgg_cd = item["sgg_cd"]
+    umd_nm = item.get("umd_nm") or ""
+    jibun = item.get("jibun") or ""
+    apt_nm = item["apt_nm"]
+    cache_key = (apt_seq,) if apt_seq else ("", sgg_cd, umd_nm, jibun, apt_nm)
+    if cache_key in cache:
+        return cache[cache_key]
+
+    complex_id = await match_complex_id(
+        db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
+    )
+    if apt_seq:
+        stmt = select(Apartment).where(Apartment.apt_seq == apt_seq)
+    else:
+        stmt = select(Apartment).where(
+            Apartment.apt_seq == "",
+            Apartment.sgg_cd == sgg_cd,
+            Apartment.umd_nm == umd_nm,
+            Apartment.jibun == jibun,
+            Apartment.apt_nm == apt_nm,
+        )
+    apartment = (await db.execute(stmt)).scalar_one_or_none()
+    if apartment is None:
+        apartment = Apartment(
+            apt_seq=apt_seq,
+            sgg_cd=sgg_cd,
+            umd_nm=umd_nm,
+            jibun=jibun,
+            apt_nm=apt_nm,
+            build_year=item.get("build_year"),
+            complex_id=complex_id,
+        )
+        db.add(apartment)
+        await db.flush()
+    else:
+        # 새로 연결할 수 있게 된 경우에만 갱신한다 - 이미 연결된 건물을 이름 표기가 달라졌다는 이유로 끊지 않는다.
+        if complex_id is not None and apartment.complex_id != complex_id:
+            apartment.complex_id = complex_id
+        if apartment.build_year is None and item.get("build_year") is not None:
+            apartment.build_year = item["build_year"]
+    cache[cache_key] = apartment.id
+    return apartment.id
+
+
 async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
     job = await db.get(CollectionJob, job_id)
     if job is None:
@@ -491,68 +556,42 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
     inserted = 0
     updated = 0
 
-    if job.kind == "sale":
+    if job.kind in ("sale", "rent"):
+        model = SaleTransaction if job.kind == "sale" else RentTransaction
+        constraint = "uq_sale_natural_key" if job.kind == "sale" else "uq_rent_natural_key"
+        apartment_cache: dict = {}
         for item in items:
-            complex_id = await match_complex_id(
-                db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
-            )
-            row = {**item, "complex_id": complex_id, "source_job_id": job.id}
-            # xmax = 0 이면 이번 커맨드에서 새로 생긴(INSERT) 행, 아니면 기존 행을 UPDATE한 것
-            # (실제 Postgres에서 직접 검증한 트릭: xmin은 insert/update 모두 0이 아니라 구분에 못 씀)
+            apartment_id = await _resolve_apartment(db, item, apartment_cache)
+            row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
+            row.update(apartment_id=apartment_id, source_job_id=job.id)
+            # 이미 있는 거래는 건드리지 않는다(행을 다시 쓰면 디스크만 낭비된다). INSERT가 일어나 행이 돌아오면 신규,
+            # 충돌로 건너뛰어 아무것도 안 돌아오면 이미 저장된 거래다.
             result = await db.execute(
-                pg_insert(SaleTransaction)
-                .values(**row)
-                .on_conflict_do_update(
-                    constraint="uq_sale_natural_key",
-                    set_={"complex_id": complex_id},
-                )
-                .returning(SaleTransaction.id, (column("xmax") == 0))
+                pg_insert(model).values(**row).on_conflict_do_nothing(constraint=constraint).returning(model.id)
             )
-            _row_id, was_insert = result.first()
-            if was_insert:
-                inserted += 1
-            else:
-                updated += 1
-
-    elif job.kind == "rent":
-        for item in items:
-            complex_id = await match_complex_id(
-                db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
-            )
-            row = {**item, "complex_id": complex_id, "source_job_id": job.id}
-            result = await db.execute(
-                pg_insert(RentTransaction)
-                .values(**row)
-                .on_conflict_do_update(
-                    constraint="uq_rent_natural_key",
-                    set_={"complex_id": complex_id},
-                )
-                .returning(RentTransaction.id, (column("xmax") == 0))
-            )
-            _row_id, was_insert = result.first()
-            if was_insert:
+            if result.first() is not None:
                 inserted += 1
             else:
                 updated += 1
 
     elif job.kind == "rematch":
-        table = _REMATCH_TABLES[job.request_params["target"]]
         sgg_cd = job.request_params["sgg_cd"]
         for item in items:
             # call() 시점과 동일한 조건(complex_id IS NULL)을 WHERE에도 다시 걸어, 그사이 다른
-            # 작업이 먼저 채워 넣은 행을 덮어쓰지 않는다 - 이미 매칭된 행은 절대 건드리지 않는다.
+            # 작업이 먼저 채워 넣은 건물을 덮어쓰지 않는다 - 이미 매칭된 건물은 절대 건드리지 않는다.
             result = await db.execute(
-                update(table)
+                update(Apartment)
                 .where(
-                    table.sgg_cd == sgg_cd,
-                    table.complex_id.is_(None),
-                    table.apt_nm == item["apt_nm"],
-                    table.umd_nm.is_not_distinct_from(item["umd_nm"]),
-                    table.jibun.is_not_distinct_from(item["jibun"]),
+                    Apartment.sgg_cd == sgg_cd,
+                    Apartment.complex_id.is_(None),
+                    Apartment.apt_nm == item["apt_nm"],
+                    Apartment.umd_nm == (item["umd_nm"] or ""),
+                    Apartment.jibun == (item["jibun"] or ""),
                 )
                 .values(complex_id=item["kapt_code"])
             )
-            updated += result.rowcount
+            if result.rowcount:
+                updated += item.get("row_count", 0)  # 새로 연결된 '거래 행' 수 (미리보기 건수와 같은 기준)
 
     elif job.kind == "complex_list":
         for item in items:

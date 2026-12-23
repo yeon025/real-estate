@@ -11,6 +11,7 @@ from app.collection import pipeline
 from app.collection.pipeline import PipelineError
 from app.db.models import (
     AdminNotificationSettings,
+    Apartment,
     CollectionJob,
     Complex,
     GuestAnalysisCall,
@@ -138,8 +139,10 @@ async def get_coverage_summary(db: AsyncSession = Depends(get_db)) -> dict:
                     func.min(ym),
                     func.max(ym),
                     func.max(table.collected_at),
-                    func.sum((table.complex_id.is_(None)).cast(Integer)),
+                    func.sum((Apartment.complex_id.is_(None)).cast(Integer)),
                 )
+                .select_from(table)
+                .join(Apartment, Apartment.id == table.apartment_id)
                 .where(table.sgg_cd.like(f"{COVERAGE_SIDO_PREFIX}%"))
                 .group_by(table.sgg_cd)
             )

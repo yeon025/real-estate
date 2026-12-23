@@ -16,6 +16,7 @@ from app.analysis import stats
 from app.analysis.money import format_manwon
 from app.collection.parsing import normalize_official_price_item
 from app.db.models import Complex, RentTransaction, SaleTransaction, UserFavoriteComplex
+from app.db.queries import of_complex
 from app.services import official_price_service
 
 MAX_ROWS = 20000  # 한 번의 Tool 호출이 읽는 최대 거래 건수(안전장치)
@@ -78,7 +79,7 @@ async def _load_sales(ctx: AnalysisContext, start: date, end: date, area: float 
             SaleTransaction.exclu_use_ar,
             SaleTransaction.floor,
         )
-        .where(SaleTransaction.complex_id == ctx.complex.kapt_code)
+        .where(of_complex(SaleTransaction, ctx.complex.kapt_code))
         .where(col_key >= _month_key(start), col_key <= _month_key(end))
         # 해제된 거래(cdeal_type='O')는 실제 거래가 성립하지 않았으므로 통계에서 뺀다.
         .where(or_(SaleTransaction.cdeal_type.is_(None), SaleTransaction.cdeal_type != "O"))
@@ -114,7 +115,7 @@ async def _load_rents(
             RentTransaction.exclu_use_ar,
             RentTransaction.floor,
         )
-        .where(RentTransaction.complex_id == ctx.complex.kapt_code)
+        .where(of_complex(RentTransaction, ctx.complex.kapt_code))
         .where(col_key >= _month_key(start), col_key <= _month_key(end))
         .limit(MAX_ROWS)
     )
@@ -474,7 +475,7 @@ async def describe_coverage(ctx: AnalysisContext) -> dict:
 
     async def _range(model, extra=None):
         key = cast(model.deal_year, Integer) * 100 + cast(model.deal_month, Integer)
-        stmt = select(func.count(), func.min(key), func.max(key)).where(model.complex_id == cid)
+        stmt = select(func.count(), func.min(key), func.max(key)).where(of_complex(model, cid))
         if extra is not None:
             stmt = stmt.where(extra)
         count, lo, hi = (await ctx.db.execute(stmt)).one()
@@ -483,8 +484,8 @@ async def describe_coverage(ctx: AnalysisContext) -> dict:
     sale = await _range(SaleTransaction)
     jeonse = await _range(RentTransaction, RentTransaction.monthly_rent == 0)
     wolse = await _range(RentTransaction, RentTransaction.monthly_rent > 0)
-    areas_stmt = select(SaleTransaction.exclu_use_ar).where(SaleTransaction.complex_id == cid).distinct()
-    rent_areas_stmt = select(RentTransaction.exclu_use_ar).where(RentTransaction.complex_id == cid).distinct()
+    areas_stmt = select(SaleTransaction.exclu_use_ar).where(of_complex(SaleTransaction, cid)).distinct()
+    rent_areas_stmt = select(RentTransaction.exclu_use_ar).where(of_complex(RentTransaction, cid)).distinct()
     areas = {
         round(float(a), 2)
         for a in [*(await ctx.db.execute(areas_stmt)).scalars(), *(await ctx.db.execute(rent_areas_stmt)).scalars()]

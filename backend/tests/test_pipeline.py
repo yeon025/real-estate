@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.collection import pipeline
 from app.collection.pipeline import PipelineError
-from app.db.models import CollectionJob, SaleTransaction
+from app.db.models import Apartment, CollectionJob, SaleTransaction
 from app.services import apartment_sale_service
 from tests.conftest import make_complex
 
@@ -49,14 +49,16 @@ async def test_apply_inserts_rows_and_matches_complex(db_session, mock_sale_api)
 
     rows = (
         await db_session.execute(
-            select(SaleTransaction).where(SaleTransaction.sgg_cd == "99999").order_by(SaleTransaction.apt_nm)
+            select(SaleTransaction, Apartment)
+            .join(Apartment, Apartment.id == SaleTransaction.apartment_id)
+            .where(SaleTransaction.sgg_cd == "99999")
+            .order_by(Apartment.apt_nm)
         )
-    ).scalars().all()
+    ).all()
     assert len(rows) == 2
-    donggok = next(r for r in rows if r.apt_nm == "도곡렉슬")
-    eunma = next(r for r in rows if r.apt_nm == "은마")
-    assert donggok.complex_id == "A1"  # 이름+시군구코드로 유일하게 매칭됨
-    assert eunma.complex_id is None  # 매칭되는 단지가 없으면 원본은 저장하되 complex_id는 NULL
+    by_name = {apartment.apt_nm: apartment for _tx, apartment in rows}
+    assert by_name["도곡렉슬"].complex_id == "A1"  # 이름+시군구코드로 유일하게 매칭됨
+    assert by_name["은마"].complex_id is None  # 매칭되는 단지가 없으면 원본은 저장하되 complex_id는 NULL
 
 
 async def test_apply_does_not_link_when_name_is_ambiguous(db_session, mock_sale_api):
@@ -67,12 +69,10 @@ async def test_apply_does_not_link_when_name_is_ambiguous(db_session, mock_sale_
     job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
     await pipeline.apply(db_session, job_id=job.id)
 
-    row = (
-        await db_session.execute(
-            select(SaleTransaction).where(SaleTransaction.apt_nm == "도곡렉슬", SaleTransaction.sgg_cd == "99999")
-        )
+    apartment = (
+        await db_session.execute(select(Apartment).where(Apartment.apt_nm == "도곡렉슬", Apartment.sgg_cd == "99999"))
     ).scalar_one()
-    assert row.complex_id is None
+    assert apartment.complex_id is None
 
 
 async def test_recollecting_same_data_updates_instead_of_duplicating(db_session, mock_sale_api):
@@ -185,3 +185,65 @@ async def test_failed_job_raw_response_is_clipped(db_session, monkeypatch):
     job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
     assert job.state == "failed"
     assert len(job.raw_response) == pipeline.RAW_RESPONSE_KEEP_CHARS
+
+
+async def test_many_rows_of_one_building_share_a_single_apartment(db_session, mock_sale_api):
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.apply(db_session, job_id=job.id)
+    job2 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.apply(db_session, job_id=job2.id)
+
+    count = (
+        await db_session.execute(select(func.count()).select_from(Apartment).where(Apartment.sgg_cd == "99999"))
+    ).scalar_one()
+    assert count == 2  # 두 번 수집해도 건물은 도곡렉슬/은마 2개 그대로
+
+
+def _rent_xml(apt_nm: str, day: str) -> str:
+    return (
+        '<?xml version="1.0" encoding="utf-8"?><response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header>'
+        f"<body><items><item><aptNm>{apt_nm}</aptNm><aptSeq>99999-1</aptSeq><buildYear>2006</buildYear><deposit>50,000</deposit>"
+        f"<monthlyRent>0</monthlyRent><dealDay>{day}</dealDay><dealMonth>9</dealMonth><dealYear>2024</dealYear>"
+        "<excluUseAr>59.97</excluUseAr><floor>7</floor><jibun>527</jibun><sggCd>99999</sggCd><umdNm>도곡동</umdNm></item></items>"
+        "<numOfRows>1</numOfRows><pageNo>1</pageNo><totalCount>1</totalCount></body></response>"
+    )
+
+
+async def test_rent_building_is_identified_by_apt_seq_even_if_name_changes(db_session, monkeypatch):
+    from app.db.models import RentTransaction
+    from app.services import apartment_rent_service
+
+    names = iter(["옛이름아파트", "새이름아파트"])
+
+    async def _fake(lawd_cd, deal_ymd, page_no=1, num_of_rows=100):
+        return _fake_ok_result(_rent_xml(next(names), "10"))
+
+    monkeypatch.setattr(apartment_rent_service, "get_apartment_rents", _fake)
+
+    for _ in range(2):  # 같은 계약을 두 번 수집 - 두 번째에는 API가 바뀐 건물명을 준다
+        job = await pipeline.call(db_session, kind="rent", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+        applied = await pipeline.apply(db_session, job_id=job.id)
+
+    assert applied.added_count == 0 and applied.updated_count == 1  # 중복 삽입 없이 기존 거래로 인식
+    rows = (await db_session.execute(select(RentTransaction).where(RentTransaction.sgg_cd == "99999"))).scalars().all()
+    assert len(rows) == 1
+    apartments = (await db_session.execute(select(Apartment).where(Apartment.apt_seq == "99999-1"))).scalars().all()
+    assert len(apartments) == 1
+
+
+async def test_rematch_links_building_not_every_transaction(db_session, mock_sale_api):
+    # 단지가 없는 상태로 수집 -> 건물은 미연결
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.apply(db_session, job_id=job.id)
+    await make_complex(db_session, kapt_code="R1", name="도곡렉슬", sigungu_code="99999")
+
+    preview = await pipeline.call(db_session, kind="rematch", params={"sgg_cd": "99999", "target": "sale"})
+    assert preview.state == "previewed"
+    assert preview.requested_count == 1  # 새로 연결될 거래 행 수
+    applied = await pipeline.apply(db_session, job_id=preview.id)
+
+    assert applied.updated_count == 1
+    apartment = (
+        await db_session.execute(select(Apartment).where(Apartment.apt_nm == "도곡렉슬", Apartment.sgg_cd == "99999"))
+    ).scalar_one()
+    assert apartment.complex_id == "R1"

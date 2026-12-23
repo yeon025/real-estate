@@ -1,6 +1,6 @@
 # 데이터베이스 테이블 목록
 
-PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 8개 테이블.
+PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 9개 테이블.
 
 ---
 
@@ -8,8 +8,9 @@ PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 8개 테이블.
 
 ```mermaid
 erDiagram
-    COMPLEXES ||--o{ SALE_TRANSACTIONS : "complex_id (nullable)"
-    COMPLEXES ||--o{ RENT_TRANSACTIONS : "complex_id (nullable)"
+    COMPLEXES ||--o{ APARTMENTS : "complex_id (nullable)"
+    APARTMENTS ||--o{ SALE_TRANSACTIONS : "apartment_id"
+    APARTMENTS ||--o{ RENT_TRANSACTIONS : "apartment_id"
     COMPLEXES ||--o{ USERS : "last_active_complex (nullable)"
     COMPLEXES ||--o{ USER_FAVORITE_COMPLEXES : "complex_id"
     USERS ||--o{ USER_FAVORITE_COMPLEXES : "user_id"
@@ -26,18 +27,23 @@ erDiagram
         date built_date
         varchar sale_type
     }
+    APARTMENTS {
+        integer id PK
+        varchar apt_seq
+        varchar sgg_cd
+        varchar apt_nm
+        varchar complex_id FK
+    }
     SALE_TRANSACTIONS {
         bigint id PK
-        varchar complex_id FK
-        varchar apt_nm
+        integer apartment_id FK
         varchar sgg_cd
         numeric exclu_use_ar
         integer deal_amount
     }
     RENT_TRANSACTIONS {
         bigint id PK
-        varchar complex_id FK
-        varchar apt_seq
+        integer apartment_id FK
         integer deposit
         integer monthly_rent
     }
@@ -95,6 +101,26 @@ erDiagram
 
 ---
 
+## `apartments`
+
+실거래 API가 거래마다 반복해서 주는 건물 정보를 한 번만 저장한다(건물은 수백 개, 거래는 수십만 행). 단지(`complexes`) 연결도 건물 단위로 한 번만 가진다.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | `serial` PK | |
+| `apt_seq` | `varchar(50)` NOT NULL, default `''` | 전월세 API 건물 고유코드 (매매와 다른 체계, `kaptCode`와도 다름). 없으면 `''` |
+| `sgg_cd` | `varchar(5)` NOT NULL | |
+| `umd_nm` | `varchar(100)` NOT NULL, default `''` | 읍/면/동 명 |
+| `jibun` | `varchar(50)` NOT NULL, default `''` | 지번 |
+| `apt_nm` | `varchar(200)` NOT NULL | |
+| `build_year` | `integer` | |
+| `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, nullable | 매칭 안 되면 `NULL` |
+
+- 식별: `apt_seq`가 있으면 `apt_seq`(부분 UNIQUE `uq_apartments_seq`), 없으면 `(sgg_cd, umd_nm, jibun, apt_nm)`(부분 UNIQUE `uq_apartments_name`, `apt_seq = ''`일 때). 비교 컬럼은 NULL 대신 `''`를 저장한다(NULL은 UNIQUE에서 서로 다른 값이라 중복이 생긴다).
+- 거래 테이블의 자연키 UNIQUE는 `apartment_id` 기준이다.
+
+---
+
 ## `sale_transactions`
 
 매매 실거래 (`RTMSDataSvcAptTrade` 원본 필드 그대로).
@@ -102,12 +128,8 @@ erDiagram
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `bigserial` PK | |
-| `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, nullable | 매칭 안 되면 `NULL` |
-| `apt_nm` | `varchar(200)` NOT NULL | |
-| `sgg_cd` | `varchar(5)` NOT NULL | |
-| `umd_nm` | `varchar(100)` | 읍/면/동 명 |
-| `jibun` | `varchar(50)` | 지번 |
-| `build_year` | `integer` | |
+| `apartment_id` | `integer` FK → `apartments.id` NOT NULL | 건물 정보(이름/법정동/지번/준공연도/단지 연결)는 `apartments`에 있다 |
+| `sgg_cd` | `varchar(5)` NOT NULL | 시군구 집계 편의를 위해 거래에도 둔다 |
 | `exclu_use_ar` | `numeric(7,2)` | 전용면적 |
 | `floor` | `integer` | |
 | `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |
@@ -129,13 +151,8 @@ erDiagram
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `bigserial` PK | |
-| `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, nullable | |
-| `apt_seq` | `varchar(50)` | 전월세 API 고유 식별자 (매매와 다른 체계, `kaptCode`와도 다름) |
-| `apt_nm` | `varchar(200)` NOT NULL | |
+| `apartment_id` | `integer` FK → `apartments.id` NOT NULL | |
 | `sgg_cd` | `varchar(5)` NOT NULL | |
-| `umd_nm` | `varchar(100)` | 읍/면/동 명 |
-| `jibun` | `varchar(50)` | 지번 |
-| `build_year` | `integer` | |
 | `exclu_use_ar` | `numeric(7,2)` | |
 | `floor` | `integer` | |
 | `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |

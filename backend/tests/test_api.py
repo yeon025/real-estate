@@ -2,7 +2,7 @@
 
 from app.db.models import Complex, SaleTransaction
 from app.services import official_price_service
-from tests.conftest import auth_headers, make_complex, make_user
+from tests.conftest import auth_headers, make_apartment, make_complex, make_user
 
 
 async def test_me_requires_auth(client):
@@ -72,18 +72,20 @@ async def test_active_complex_switch(client, db_session):
 
 async def test_transactions_and_stats_use_only_matched_complex_rows(client, db_session):
     complex_a = await make_complex(db_session, kapt_code="STAT_A", name="통계단지", sigungu_code="11680")
+    matched = await make_apartment(db_session, complex_id=complex_a.kapt_code, apt_nm="통계단지", umd_nm="역삼동")
+    other = await make_apartment(db_session, complex_id=None, apt_nm="다른단지", umd_nm="역삼동")
     db_session.add_all(
         [
             SaleTransaction(
-                complex_id=complex_a.kapt_code, apt_nm="통계단지", sgg_cd="11680", umd_nm="역삼동",
+                apartment_id=matched.id, sgg_cd="11680",
                 deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000,
             ),
             SaleTransaction(
-                complex_id=complex_a.kapt_code, apt_nm="통계단지", sgg_cd="11680", umd_nm="역삼동",
+                apartment_id=matched.id, sgg_cd="11680",
                 deal_year=2024, deal_month=9, deal_day=2, deal_amount=120000,
             ),
             SaleTransaction(
-                complex_id=None, apt_nm="다른단지", sgg_cd="11680", umd_nm="역삼동",
+                apartment_id=other.id, sgg_cd="11680",
                 deal_year=2024, deal_month=9, deal_day=3, deal_amount=999999,
             ),
         ]
@@ -105,18 +107,19 @@ async def test_transactions_and_stats_use_only_matched_complex_rows(client, db_s
 
 async def test_monthly_series_groups_by_month(client, db_session):
     complex_a = await make_complex(db_session, kapt_code="MON_A", name="월별단지", sigungu_code="11680")
+    apartment = await make_apartment(db_session, complex_id=complex_a.kapt_code, apt_nm="월별단지", umd_nm="", jibun="")
     db_session.add_all(
         [
             SaleTransaction(
-                complex_id=complex_a.kapt_code, apt_nm="월별단지", sgg_cd="11680",
+                apartment_id=apartment.id, sgg_cd="11680",
                 deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000,
             ),
             SaleTransaction(
-                complex_id=complex_a.kapt_code, apt_nm="월별단지", sgg_cd="11680",
+                apartment_id=apartment.id, sgg_cd="11680",
                 deal_year=2024, deal_month=9, deal_day=5, deal_amount=200000,
             ),
             SaleTransaction(
-                complex_id=complex_a.kapt_code, apt_nm="월별단지", sgg_cd="11680",
+                apartment_id=apartment.id, sgg_cd="11680",
                 deal_year=2024, deal_month=10, deal_day=1, deal_amount=150000,
             ),
         ]
@@ -213,17 +216,18 @@ async def test_coverage_summary_and_months(client, db_session):
     headers = auth_headers(admin)
     code = "11999"  # 실제 서울 구 코드와 겹치지 않는 테스트용 코드
 
+    apartment = await make_apartment(db_session, complex_id=None, apt_nm="테스트", sgg_cd=code, umd_nm="동", jibun="1")
+
     def sale(day: int, month: int, amount: int) -> SaleTransaction:
         return SaleTransaction(
-            apt_nm="테스트", sgg_cd=code, umd_nm="동", jibun="1", floor=1, deal_year=2025, deal_month=month,
+            apartment_id=apartment.id, sgg_cd=code, floor=1, deal_year=2025, deal_month=month,
             deal_day=day, deal_amount=amount,
         )
 
     db_session.add_all([sale(1, 1, 100), sale(2, 1, 200), sale(3, 3, 300)])
     db_session.add(
         RentTransaction(
-            apt_nm="테스트", sgg_cd=code, deal_year=2025, deal_month=2, deal_day=1, deposit=1, monthly_rent=0,
-           
+            apartment_id=apartment.id, sgg_cd=code, deal_year=2025, deal_month=2, deal_day=1, deposit=1, monthly_rent=0,
         )
     )
     db_session.add(
