@@ -8,9 +8,11 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stderr.reconfigure(encoding="utf-8")
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.errors import validation_error_handler
 from app.logging_config import build_logged_path, configure_logging, reset_request_id, set_request_id
 from app.routers import admin, analysis, auth, complexes
 from app.services import (
@@ -36,6 +38,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_exception_handler(RequestValidationError, validation_error_handler)
 
 
 @app.middleware("http")

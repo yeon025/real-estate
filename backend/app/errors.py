@@ -1,11 +1,24 @@
 """API 에러 응답(`{"detail": {"code", "message"}}`)을 라우터마다 새로 쓰지 않도록 모아둔 곳.
 문구가 여러 라우터에 중복되면(예: COMPLEX_NOT_FOUND가 5곳) 한쪽만 고치고 나머지를 놓치기 쉽다."""
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code, detail={"code": code, "message": message})
+
+
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """요청 바디/쿼리 검증 실패(FastAPI 기본은 `{"detail": [...]}` 배열)도 다른 에러와 같은 모양으로 맞춘다."""
+    first = exc.errors()[0]
+    loc = ".".join(str(p) for p in first["loc"] if p != "body")
+    msg = first["msg"].removeprefix("Value error, ")
+    message = f"{loc}: {msg}" if loc else msg
+    return JSONResponse(
+        {"detail": {"code": "VALIDATION_ERROR", "message": message}}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT
+    )
 
 
 # ---------- 인증 ----------
