@@ -103,7 +103,7 @@ erDiagram
 
 ## `apartments`
 
-실거래 API가 거래마다 반복해서 주는 건물 정보를 한 번만 저장한다(건물은 수백 개, 거래는 수십만 행). 단지(`complexes`) 연결도 건물 단위로 한 번만 가진다.
+실거래 API가 거래마다 반복해서 주는 건물 정보를 한 번만 저장한다. 단지(`complexes`) 연결도 건물 단위로 한 번만 가진다.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -116,8 +116,7 @@ erDiagram
 | `build_year` | `integer` | |
 | `complex_id` | `varchar(32)` FK → `complexes.kapt_code`, nullable | 매칭 안 되면 `NULL` |
 
-- 식별: `apt_seq`가 있으면 `apt_seq`(부분 UNIQUE `uq_apartments_seq`), 없으면 `(sgg_cd, umd_nm, jibun, apt_nm)`(부분 UNIQUE `uq_apartments_name`, `apt_seq = ''`일 때). 비교 컬럼은 NULL 대신 `''`를 저장한다(NULL은 UNIQUE에서 서로 다른 값이라 중복이 생긴다).
-- 거래 테이블의 자연키 UNIQUE는 `apartment_id` 기준이다.
+부분 UNIQUE: `apt_seq <> ''`이면 `(apt_seq)`(`uq_apartments_seq`), `apt_seq = ''`이면 `(sgg_cd, umd_nm, jibun, apt_nm)`(`uq_apartments_name`)
 
 ---
 
@@ -129,7 +128,7 @@ erDiagram
 |---|---|---|
 | `id` | `bigserial` PK | |
 | `apartment_id` | `integer` FK → `apartments.id` NOT NULL | 건물 정보(이름/법정동/지번/준공연도/단지 연결)는 `apartments`에 있다 |
-| `sgg_cd` | `varchar(5)` NOT NULL | 시군구 집계 편의를 위해 거래에도 둔다 |
+| `sgg_cd` | `varchar(5)` NOT NULL | |
 | `exclu_use_ar` | `numeric(7,2)` | 전용면적 |
 | `floor` | `integer` | |
 | `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |
