@@ -140,7 +140,7 @@ erDiagram
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
-`UNIQUE (sgg_cd, umd_nm, jibun, apt_nm, floor, deal_year, deal_month, deal_day, deal_amount)`
+`UNIQUE (apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)`
 
 ---
 
@@ -163,7 +163,7 @@ erDiagram
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
-`UNIQUE (apt_seq, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)`
+`UNIQUE (apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)`
 
 ---
 
