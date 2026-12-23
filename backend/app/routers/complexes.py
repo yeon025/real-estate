@@ -1,11 +1,12 @@
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
 from sqlalchemy import Date, Integer, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import errors
 from app.auth.deps import get_current_user
 from app.collection.parsing import normalize_official_price_item
 from app.db.models import Complex, RentTransaction, SaleTransaction, User, UserFavoriteComplex
@@ -122,7 +123,7 @@ async def add_favorite(
 ) -> dict:
     complex_row = await db.get(Complex, body.complexId)
     if complex_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COMPLEX_NOT_FOUND", "message": "단지를 찾을 수 없습니다."})
+        raise errors.complex_not_found()
     existing = await db.get(UserFavoriteComplex, {"user_id": user.id, "complex_id": body.complexId})
     if existing is None:
         db.add(UserFavoriteComplex(user_id=user.id, complex_id=body.complexId))
@@ -152,7 +153,7 @@ async def set_active_complex(
 ) -> dict:
     complex_row = await db.get(Complex, body.complexId)
     if complex_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COMPLEX_NOT_FOUND", "message": "단지를 찾을 수 없습니다."})
+        raise errors.complex_not_found()
     user.last_active_complex = body.complexId
     await db.commit()
     return {"activeComplexId": body.complexId}
@@ -162,7 +163,7 @@ async def set_active_complex(
 async def get_complex(complex_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     complex_row = await db.get(Complex, complex_id)
     if complex_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COMPLEX_NOT_FOUND", "message": "단지를 찾을 수 없습니다."})
+        raise errors.complex_not_found()
     return _complex_out(complex_row)
 
 
@@ -393,13 +394,7 @@ async def get_monthly_series(
 def _official_price_pnu_or_422(c: Complex) -> str:
     pnu = official_price_service.derive_pnu(c.bjd_code, c.address)
     if pnu is None:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": "PNU_UNAVAILABLE",
-                "message": "이 단지는 주소 정보가 없어 공시가격을 조회할 수 없습니다. 관리자에게 단지 기본정보 수집을 요청하세요.",
-            },
-        )
+        raise errors.pnu_unavailable()
     return pnu
 
 
@@ -409,7 +404,7 @@ async def get_official_price_units(complex_id: str, db: AsyncSession = Depends(g
     모든 연도를 다 뒤지면 너무 느려서, 데이터가 있는 가장 최근 연도 하나만 기준으로 동/호를 나열한다."""
     complex_row = await db.get(Complex, complex_id)
     if complex_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COMPLEX_NOT_FOUND", "message": "단지를 찾을 수 없습니다."})
+        raise errors.complex_not_found()
     pnu = _official_price_pnu_or_422(complex_row)
 
     today = date.today()
@@ -418,10 +413,7 @@ async def get_official_price_units(complex_id: str, db: AsyncSession = Depends(g
     for year in range(today.year, today.year - 6, -1):
         items = await official_price_service.fetch_price_items(pnu, std_year=str(year))
         if items is None:
-            raise HTTPException(
-                status.HTTP_502_BAD_GATEWAY,
-                detail={"code": "OFFICIAL_PRICE_API_ERROR", "message": "공시가격 조회에 실패했습니다."},
-            )
+            raise errors.official_price_api_error()
         if items:
             year_used = year
             break
@@ -447,15 +439,12 @@ async def get_official_price_history(
     같은 동/호 안에서만 비교 가능한 값이라 전년 대비 변동률을 계산한다."""
     complex_row = await db.get(Complex, complex_id)
     if complex_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COMPLEX_NOT_FOUND", "message": "단지를 찾을 수 없습니다."})
+        raise errors.complex_not_found()
     pnu = _official_price_pnu_or_422(complex_row)
 
     items = await official_price_service.fetch_price_items(pnu, dong_nm=dong, ho_nm=ho)
     if items is None:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY,
-            detail={"code": "OFFICIAL_PRICE_API_ERROR", "message": "공시가격 조회에 실패했습니다."},
-        )
+        raise errors.official_price_api_error()
 
     by_year: dict[int, dict] = {}
     for raw in items:
@@ -499,10 +488,7 @@ async def set_preferred_unit(
 ) -> dict:
     fav = await db.get(UserFavoriteComplex, {"user_id": user.id, "complex_id": complex_id})
     if fav is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail={"code": "COMPLEX_NOT_FAVORITED", "message": "즐겨찾기에 추가된 단지만 선호 동·호를 저장할 수 있습니다."},
-        )
+        raise errors.complex_not_favorited()
     fav.preferred_dong = body.dongNm
     fav.preferred_ho = body.hoNm
     await db.commit()

@@ -1,11 +1,12 @@
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import errors
 from app.auth.deps import get_current_user
 from app.auth.google import GoogleAuthError, build_authorization_url, exchange_code_for_profile
 from app.auth.jwt import create_access_token
@@ -36,10 +37,7 @@ async def _login_or_create_user(code: str, db: AsyncSession) -> tuple[str, User]
 async def google_login() -> dict:
     """프론트가 이 URL로 리다이렉트시키면 된다."""
     if not settings.GOOGLE_CLIENT_ID:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"code": "GOOGLE_OAUTH_NOT_CONFIGURED", "message": "GOOGLE_CLIENT_ID가 설정되지 않았습니다."},
-        )
+        raise errors.google_oauth_not_configured()
     state = secrets.token_urlsafe(16)
     return {"authorizationUrl": build_authorization_url(state), "state": state}
 
@@ -53,9 +51,7 @@ async def google_callback(body: GoogleCallbackBody, db: AsyncSession = Depends(g
     try:
         token, user = await _login_or_create_user(body.code, db)
     except GoogleAuthError as exc:
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, detail={"code": "GOOGLE_AUTH_FAILED", "message": str(exc)}
-        ) from exc
+        raise errors.google_auth_failed(str(exc)) from exc
 
     return {
         "accessToken": token,

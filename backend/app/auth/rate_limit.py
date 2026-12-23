@@ -3,10 +3,11 @@ import hmac
 import random
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import errors
 from app.auth.deps import get_current_user_optional
 from app.config import settings
 from app.db.models import GuestAnalysisCall, User
@@ -56,25 +57,15 @@ async def guest_analysis_rate_limit(
 
     short_since = now - timedelta(minutes=settings.GUEST_ANALYSIS_LIMIT_SHORT_WINDOW_MIN)
     if await _count_since(short_since) >= settings.GUEST_ANALYSIS_LIMIT_SHORT:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={
-                "code": "GUEST_RATE_LIMITED",
-                "message": (
-                    f"게스트는 {settings.GUEST_ANALYSIS_LIMIT_SHORT_WINDOW_MIN}분에 "
-                    f"{settings.GUEST_ANALYSIS_LIMIT_SHORT}회까지 분석할 수 있어요. 잠시 후 다시 시도하거나 로그인해주세요."
-                ),
-            },
+        raise errors.guest_rate_limited(
+            f"게스트는 {settings.GUEST_ANALYSIS_LIMIT_SHORT_WINDOW_MIN}분에 "
+            f"{settings.GUEST_ANALYSIS_LIMIT_SHORT}회까지 분석할 수 있어요. 잠시 후 다시 시도하거나 로그인해주세요."
         )
 
     day_since = now - timedelta(days=1)
     if await _count_since(day_since) >= settings.GUEST_ANALYSIS_LIMIT_DAILY:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={
-                "code": "GUEST_RATE_LIMITED",
-                "message": f"게스트는 하루 {settings.GUEST_ANALYSIS_LIMIT_DAILY}회까지 분석할 수 있어요. 더 쓰려면 로그인해주세요.",
-            },
+        raise errors.guest_rate_limited(
+            f"게스트는 하루 {settings.GUEST_ANALYSIS_LIMIT_DAILY}회까지 분석할 수 있어요. 더 쓰려면 로그인해주세요."
         )
 
     # 호출 "시도" 자체를 센다 - LLM이 타임아웃/에러로 끝나도 이미 비용이 나갔으므로 실패했다고 빼주지 않는다.

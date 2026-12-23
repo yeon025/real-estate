@@ -1,11 +1,12 @@
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import Date, Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import errors
 from app.auth.deps import require_admin
 from app.collection import pipeline
 from app.collection.pipeline import PipelineError
@@ -247,7 +248,7 @@ async def get_jobs(
 async def get_job_detail(job_id: int, db: AsyncSession = Depends(get_db)) -> dict:
     job = await db.get(CollectionJob, job_id)
     if job is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "JOB_NOT_FOUND", "message": "작업을 찾을 수 없습니다."})
+        raise errors.job_not_found()
     return {
         "id": job.id,
         "kind": job.kind,
@@ -278,7 +279,7 @@ async def collect_call(kind: str, body: CollectCallBody, db: AsyncSession = Depe
     try:
         job = await pipeline.call(db, kind=kind, params=body.params, method="수동")
     except PipelineError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail={"code": "INVALID_KIND", "message": str(exc)}) from exc
+        raise errors.invalid_kind(str(exc)) from exc
 
     return {
         "jobId": job.id,
@@ -304,7 +305,7 @@ async def collect_apply(body: CollectApplyBody, db: AsyncSession = Depends(get_d
     try:
         job = await pipeline.apply(db, job_id=body.jobId)
     except PipelineError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "APPLY_FAILED", "message": str(exc)}) from exc
+        raise errors.apply_failed(str(exc)) from exc
 
     return {
         "jobId": job.id,
@@ -355,7 +356,7 @@ async def test_external_api(kind: str) -> dict:
     elif kind == "official_price":
         result = await official_price_service.get_official_price(pnu="1165010100104240028")
     else:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail={"code": "INVALID_KIND", "message": f"알 수 없는 kind: {kind}"})
+        raise errors.invalid_kind(f"알 수 없는 kind: {kind}")
 
     latency_ms = int((time.monotonic() - started) * 1000)
     return {"kind": kind, "ok": bool(result.get("ok")), "httpStatus": result.get("status_code"), "latencyMs": latency_ms}

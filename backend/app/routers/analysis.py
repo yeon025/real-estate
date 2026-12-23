@@ -1,10 +1,11 @@
 import logging
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import errors
 from app.analysis.agent import AgentTimeout, AnalysisAgent, AnalysisDataUnavailable, LLMCallError
 from app.analysis.internal_data import AnalysisContext
 from app.analysis.llm import LLMNotConfigured, build_llm
@@ -36,10 +37,7 @@ def get_llm():
     try:
         return build_llm()
     except LLMNotConfigured as exc:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"code": "LLM_NOT_CONFIGURED", "message": f"AI 분석을 사용할 수 없습니다. {exc}"},
-        )
+        raise errors.llm_not_configured(str(exc))
 
 
 def _claim_out(c) -> dict:
@@ -58,7 +56,7 @@ async def analyze(
     그 경우 guest_analysis_rate_limit이 IP 기준으로 호출 빈도를 제한한다."""
     complex_row = await db.get(Complex, body.complexId)
     if complex_row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COMPLEX_NOT_FOUND", "message": "단지를 찾을 수 없습니다."})
+        raise errors.complex_not_found()
 
     user_id = user.id if user is not None else None
     logger.info(
@@ -71,21 +69,12 @@ async def analyze(
         result = await agent.run(body.question)
     except AgentTimeout:
         logger.error(f"분석 시간 초과 | complex_id={body.complexId} | req_id={get_request_id()}")
-        raise HTTPException(
-            status.HTTP_504_GATEWAY_TIMEOUT,
-            detail={"code": "ANALYSIS_TIMEOUT", "message": "분석 시간이 제한을 초과했습니다. 질문을 더 구체적으로 해서 다시 시도해주세요."},
-        )
+        raise errors.analysis_timeout()
     except LLMCallError:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY,
-            detail={"code": "LLM_ERROR", "message": "AI 모델 호출에 실패했습니다. 잠시 후 다시 시도해주세요."},
-        )
+        raise errors.llm_error()
     except AnalysisDataUnavailable as exc:
         logger.error(f"분석 불가 | complex_id={body.complexId} | reason={exc} | req_id={get_request_id()}")
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY,
-            detail={"code": "ANALYSIS_DATA_UNAVAILABLE", "message": "분석에 필요한 데이터를 조회하지 못했습니다. 잠시 후 다시 시도해주세요."},
-        )
+        raise errors.analysis_data_unavailable()
 
     answer = result.answer
     total_ms = round((time.perf_counter() - started) * 1000)
