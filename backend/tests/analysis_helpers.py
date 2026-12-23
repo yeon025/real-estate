@@ -10,7 +10,7 @@ async def add_sale(db, complex_id, y, m, d, amount, *, area=84.97, floor=5, cdea
     db.add(
         SaleTransaction(
             complex_id=complex_id, apt_nm="테스트단지", sgg_cd="11680", umd_nm="개포동", jibun="1", exclu_use_ar=area,
-            floor=floor, deal_year=y, deal_month=m, deal_day=d, deal_amount=amount, cdeal_type=cdeal, raw_response={},
+            floor=floor, deal_year=y, deal_month=m, deal_day=d, deal_amount=amount, cdeal_type=cdeal,
         )
     )
     await db.flush()
@@ -21,7 +21,6 @@ async def add_rent(db, complex_id, y, m, d, deposit, *, rent=0, area=84.97, floo
         RentTransaction(
             complex_id=complex_id, apt_seq=seq, apt_nm="테스트단지", sgg_cd="11680", umd_nm="개포동", jibun="1",
             exclu_use_ar=area, floor=floor, deal_year=y, deal_month=m, deal_day=d, deposit=deposit, monthly_rent=rent,
-            raw_response={},
         )
     )
     await db.flush()

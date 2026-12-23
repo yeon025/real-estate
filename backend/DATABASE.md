@@ -115,7 +115,6 @@ erDiagram
 | `dealing_gbn` | `varchar(50)` | 거래 유형 (중개거래 / 직거래) |
 | `cdeal_type` | `varchar(20)` | 계약 해제 여부 (O면 해제된 거래) |
 | `cdeal_day` | `varchar(20)` | 해제 신고일 |
-| `raw_response` | `json` NOT NULL | |
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
@@ -144,7 +143,6 @@ erDiagram
 | `monthly_rent` | `integer` NOT NULL | 만원, 전세면 0 |
 | `contract_type` | `varchar(20)` | 계약 구분 (신규 / 갱신) |
 | `contract_term` | `varchar(20)` | 계약 기간 |
-| `raw_response` | `json` NOT NULL | |
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 

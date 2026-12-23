@@ -71,7 +71,6 @@ class SaleTransaction(Base):
     dealing_gbn: Mapped[str | None] = mapped_column(String(50))
     cdeal_type: Mapped[str | None] = mapped_column(String(20))
     cdeal_day: Mapped[str | None] = mapped_column(String(20))
-    raw_response: Mapped[dict] = mapped_column(JSON, nullable=False)
     source_job_id: Mapped[int | None] = mapped_column(ForeignKey("collection_jobs.id"))
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -105,7 +104,6 @@ class RentTransaction(Base):
     monthly_rent: Mapped[int] = mapped_column(Integer, nullable=False)  # 만원, 전세면 0
     contract_type: Mapped[str | None] = mapped_column(String(20))
     contract_term: Mapped[str | None] = mapped_column(String(20))
-    raw_response: Mapped[dict] = mapped_column(JSON, nullable=False)
     source_job_id: Mapped[int | None] = mapped_column(ForeignKey("collection_jobs.id"))
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

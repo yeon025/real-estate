@@ -76,15 +76,15 @@ async def test_transactions_and_stats_use_only_matched_complex_rows(client, db_s
         [
             SaleTransaction(
                 complex_id=complex_a.kapt_code, apt_nm="통계단지", sgg_cd="11680", umd_nm="역삼동",
-                deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000, raw_response={},
+                deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000,
             ),
             SaleTransaction(
                 complex_id=complex_a.kapt_code, apt_nm="통계단지", sgg_cd="11680", umd_nm="역삼동",
-                deal_year=2024, deal_month=9, deal_day=2, deal_amount=120000, raw_response={},
+                deal_year=2024, deal_month=9, deal_day=2, deal_amount=120000,
             ),
             SaleTransaction(
                 complex_id=None, apt_nm="다른단지", sgg_cd="11680", umd_nm="역삼동",
-                deal_year=2024, deal_month=9, deal_day=3, deal_amount=999999, raw_response={},
+                deal_year=2024, deal_month=9, deal_day=3, deal_amount=999999,
             ),
         ]
     )
@@ -109,15 +109,15 @@ async def test_monthly_series_groups_by_month(client, db_session):
         [
             SaleTransaction(
                 complex_id=complex_a.kapt_code, apt_nm="월별단지", sgg_cd="11680",
-                deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000, raw_response={},
+                deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000,
             ),
             SaleTransaction(
                 complex_id=complex_a.kapt_code, apt_nm="월별단지", sgg_cd="11680",
-                deal_year=2024, deal_month=9, deal_day=5, deal_amount=200000, raw_response={},
+                deal_year=2024, deal_month=9, deal_day=5, deal_amount=200000,
             ),
             SaleTransaction(
                 complex_id=complex_a.kapt_code, apt_nm="월별단지", sgg_cd="11680",
-                deal_year=2024, deal_month=10, deal_day=1, deal_amount=150000, raw_response={},
+                deal_year=2024, deal_month=10, deal_day=1, deal_amount=150000,
             ),
         ]
     )
@@ -216,14 +216,14 @@ async def test_coverage_summary_and_months(client, db_session):
     def sale(day: int, month: int, amount: int) -> SaleTransaction:
         return SaleTransaction(
             apt_nm="테스트", sgg_cd=code, umd_nm="동", jibun="1", floor=1, deal_year=2025, deal_month=month,
-            deal_day=day, deal_amount=amount, raw_response={},
+            deal_day=day, deal_amount=amount,
         )
 
     db_session.add_all([sale(1, 1, 100), sale(2, 1, 200), sale(3, 3, 300)])
     db_session.add(
         RentTransaction(
             apt_nm="테스트", sgg_cd=code, deal_year=2025, deal_month=2, deal_day=1, deposit=1, monthly_rent=0,
-            raw_response={},
+           
         )
     )
     db_session.add(

@@ -496,9 +496,7 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
             complex_id = await match_complex_id(
                 db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
             )
-            # raw_response는 정규화 컬럼과 같은 내용을 한 번 더 저장하던 중복이라 더 이상 채우지 않는다
-            # (NOT NULL 컬럼이라 빈 객체만 넣고, 컬럼 자체는 이후 마이그레이션으로 삭제한다).
-            row = {**item, "complex_id": complex_id, "raw_response": {}, "source_job_id": job.id}
+            row = {**item, "complex_id": complex_id, "source_job_id": job.id}
             # xmax = 0 이면 이번 커맨드에서 새로 생긴(INSERT) 행, 아니면 기존 행을 UPDATE한 것
             # (실제 Postgres에서 직접 검증한 트릭: xmin은 insert/update 모두 0이 아니라 구분에 못 씀)
             result = await db.execute(
@@ -521,7 +519,7 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
             complex_id = await match_complex_id(
                 db, sgg_cd=item["sgg_cd"], apt_nm=item["apt_nm"], umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
             )
-            row = {**item, "complex_id": complex_id, "raw_response": {}, "source_job_id": job.id}
+            row = {**item, "complex_id": complex_id, "source_job_id": job.id}
             result = await db.execute(
                 pg_insert(RentTransaction)
                 .values(**row)

@@ -143,10 +143,6 @@ async def test_apply_clears_parsed_items_and_raw_response_on_success(db_session,
     assert applied.state == "success"
     assert applied.parsed_items is None
     assert applied.raw_response is None
-    row = (
-        await db_session.execute(select(SaleTransaction).where(SaleTransaction.apt_nm == "은마", SaleTransaction.sgg_cd == "99999"))
-    ).scalar_one()
-    assert row.raw_response == {}  # 정규화 컬럼과 중복되던 원본은 더 이상 저장하지 않는다
 
 
 async def test_stale_preview_cannot_be_applied_and_is_marked_expired(db_session, mock_sale_api):
