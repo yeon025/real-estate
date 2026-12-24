@@ -187,6 +187,39 @@ async def test_failed_job_raw_response_is_clipped(db_session, monkeypatch):
     assert len(job.raw_response) == pipeline.RAW_RESPONSE_KEEP_CHARS
 
 
+BAD_AREA_SALE_XML = (
+    '<?xml version="1.0" encoding="utf-8" standalone="yes"?><response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header>'
+    "<body><items>"
+    "<item><aptNm>도곡렉슬</aptNm><buildYear>2006</buildYear><dealAmount>215,000</dealAmount><dealDay>28</dealDay>"
+    "<dealMonth>9</dealMonth><dealYear>2024</dealYear><excluUseAr>138750.3</excluUseAr><floor>18</floor><jibun>527</jibun>"
+    "<sggCd>99999</sggCd><umdNm>도곡동</umdNm></item>"
+    "<item><aptNm>은마</aptNm><buildYear>1979</buildYear><dealAmount>262,500</dealAmount><dealDay>30</dealDay>"
+    "<dealMonth>9</dealMonth><dealYear>2024</dealYear><excluUseAr>76.79</excluUseAr><floor>4</floor><jibun>316</jibun>"
+    "<sggCd>99999</sggCd><umdNm>대치동</umdNm></item>"
+    "</items><numOfRows>2</numOfRows><pageNo>1</pageNo><totalCount>2</totalCount></body></response>"
+)
+
+
+async def test_implausible_area_is_excluded_instead_of_crashing_apply(db_session, monkeypatch):
+    # 실제로 관찰된 사례: 공식 API가 같은 거래를 excluUseAr이 자릿수가 밀린 값(예: 138750.3㎡)으로 보냄.
+    # numeric(7,2) 컬럼 한도를 넘는 값을 그대로 insert하면 apply() 전체가 DataError로 실패하므로,
+    # 반영 대상에서 제외되고 나머지 정상 행은 그대로 저장되어야 한다.
+    async def _fake(lawd_cd, deal_ymd, page_no=1, num_of_rows=100):
+        return _fake_ok_result(BAD_AREA_SALE_XML)
+
+    monkeypatch.setattr(apartment_sale_service, "get_apartment_sales", _fake)
+
+    job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    assert job.state == "previewed"
+    assert len(job.parsed_items) == 1  # 도곡렉슬 행은 제외됨
+    assert job.failed_count == 1
+    assert "비정상적인 전용면적" in job.error_detail
+
+    applied = await pipeline.apply(db_session, job_id=job.id)  # DataError 없이 끝까지 처리되어야 한다
+    assert applied.state == "warning"  # 제외된 행이 있었음을 알림 (DataError로 전체가 실패하는 것과는 다름)
+    assert applied.added_count == 1
+
+
 async def test_many_rows_of_one_building_share_a_single_apartment(db_session, mock_sale_api):
     job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
     await pipeline.apply(db_session, job_id=job.id)

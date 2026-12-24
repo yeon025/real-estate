@@ -69,6 +69,19 @@ def _parse_float(value) -> float | None:
         return None
 
 
+# 공식 API가 같은 거래를 자릿수가 밀린 값(예: 138750.3㎡)으로 중복 제공하는 경우가 실제로 관찰됨.
+# exclu_use_ar는 numeric(7,2)라 이 값이 그대로 들어가면 apply()의 insert 전체가 실패하므로,
+# 전용면적으로 있을 수 없는 값은 여기서 걸러 반영 대상에서 제외한다.
+_MAX_EXCLU_USE_AR = 1000.0
+
+
+def _parse_exclu_use_ar(raw: dict[str, str]) -> tuple[float | None, str | None]:
+    area = _parse_float(raw.get("excluUseAr"))
+    if area is not None and (area <= 0 or area >= _MAX_EXCLU_USE_AR):
+        return None, f"excluUseAr='{raw.get('excluUseAr')}'"
+    return area, None
+
+
 def normalize_sale_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
     """성공하면 (정규화된 dict, None), 실패하면 (None, 실패 사유)."""
     required = ["aptNm", "sggCd", "dealYear", "dealMonth", "dealDay", "dealAmount"]
@@ -85,13 +98,17 @@ def normalize_sale_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
     if bad:
         return None, f"{raw['aptNm']}({raw['sggCd']}): 숫자로 변환할 수 없는 값 - {', '.join(bad)}"
 
+    exclu_use_ar, area_error = _parse_exclu_use_ar(raw)
+    if area_error:
+        return None, f"{raw['aptNm']}({raw['sggCd']}): 비정상적인 전용면적 값 - {area_error}"
+
     return {
         "apt_nm": raw["aptNm"],
         "sgg_cd": raw["sggCd"],
         "umd_nm": raw.get("umdNm") or None,
         "jibun": raw.get("jibun") or None,
         "build_year": _parse_int(raw.get("buildYear")),
-        "exclu_use_ar": _parse_float(raw.get("excluUseAr")),
+        "exclu_use_ar": exclu_use_ar,
         "floor": _parse_int(raw.get("floor")),
         "deal_year": deal_year,
         "deal_month": deal_month,
@@ -119,6 +136,10 @@ def normalize_rent_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
     if bad:
         return None, f"{raw['aptNm']}({raw['sggCd']}): 숫자로 변환할 수 없는 값 - {', '.join(bad)}"
 
+    exclu_use_ar, area_error = _parse_exclu_use_ar(raw)
+    if area_error:
+        return None, f"{raw['aptNm']}({raw['sggCd']}): 비정상적인 전용면적 값 - {area_error}"
+
     return {
         "apt_seq": raw.get("aptSeq") or None,
         "apt_nm": raw["aptNm"],
@@ -126,7 +147,7 @@ def normalize_rent_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
         "umd_nm": raw.get("umdNm") or None,
         "jibun": raw.get("jibun") or None,
         "build_year": _parse_int(raw.get("buildYear")),
-        "exclu_use_ar": _parse_float(raw.get("excluUseAr")),
+        "exclu_use_ar": exclu_use_ar,
         "floor": _parse_int(raw.get("floor")),
         "deal_year": deal_year,
         "deal_month": deal_month,
