@@ -1213,7 +1213,11 @@ function BatchResult({
                     {batchState.kind === "complex_info"
                       ? `단지 등록 ${it.added ?? 0} · 정보 반영 ${it.updated ?? 0}`
                       : batchState.kind === "rematch"
-                        ? `재매칭 ${it.updated ?? 0}건`
+                        ? `재매칭 ${it.updated ?? 0}건${
+                            (it.updated ?? 0) === 0 && (it.previewCount ?? 0) > 0
+                              ? " (미리보기 이후 다른 작업에서 이미 연결됨)"
+                              : ""
+                          }`
                         : `신규 저장 ${it.added ?? 0} · 중복 확인 ${it.updated ?? 0}`}
                   </span>
                 )}
@@ -1361,7 +1365,12 @@ function CollectionResult({
                     </strong>
                     <span className="mt-1 block text-[10px] text-[#6ea99a]">
                       {kind === "rematch" ? (
-                        <>재매칭 {applied.updatedCount.toLocaleString()}건</>
+                        <>
+                          재매칭 {applied.updatedCount.toLocaleString()}건
+                          {applied.updatedCount === 0 && result.previewCount > 0 && (
+                            <> (미리보기 이후 다른 작업에서 이미 연결됨)</>
+                          )}
+                        </>
                       ) : (
                         <>
                           {kind === "complex_info" ? "단지 등록" : "신규 저장"}{" "}
