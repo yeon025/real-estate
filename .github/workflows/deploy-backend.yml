@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "!backend/**/*.md"
+      - "!backend/docs/**"
       - ".github/workflows/deploy-backend.yml"
   workflow_dispatch: {}
 
