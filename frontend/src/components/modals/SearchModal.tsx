@@ -58,7 +58,7 @@ export function SearchModal() {
         </div>
 
         <div className="scroll-hover overscroll-contain flex-1 overflow-y-auto px-3.5 pb-3">
-          <span className="block px-0.5 pb-1.5 text-[8px] text-[#5e6a7d]">
+          <span className="block px-0.5 pb-1.5 text-[10px] text-[#5e6a7d]">
             {searching ? '검색 중...' : `검색 결과 ${results.length}개`}
           </span>
           {results.map((c) => (
@@ -79,8 +79,8 @@ export function SearchModal() {
           ))}
         </div>
 
-        <p className="shrink-0 border-t border-border-1 bg-[#111720] px-4 py-2.5 text-[8px] text-[#5d697c]">
-          검색 결과는 실제로 수집된 단지만 표시됩니다.
+        <p className="shrink-0 border-t border-border-1 bg-[#111720] px-4 py-2.5 text-[10px] text-[#5d697c]">
+          검색 결과는 실제로 수집된 단지만 표시됩니다. 현재는 서울 지역만 제공합니다.
         </p>
       </div>
     </div>
