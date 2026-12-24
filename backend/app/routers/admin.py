@@ -11,7 +11,6 @@ from app.auth.deps import require_admin
 from app.collection import pipeline
 from app.collection.pipeline import PipelineError
 from app.db.models import (
-    AdminNotificationSettings,
     Apartment,
     CollectionJob,
     Complex,
@@ -476,41 +475,7 @@ async def get_guests_summary(db: AsyncSession = Depends(get_db)) -> dict:
     }
 
 
-# ---------- 관리자 프로필 / 알림 설정 ----------
+# ---------- 관리자 프로필 ----------
 @router.get("/profile")
 async def get_profile(user: User = Depends(require_admin)) -> dict:
     return {"id": user.id, "name": user.name, "email": user.email, "role": user.role, "createdAt": user.created_at}
-
-
-@router.get("/notification-settings")
-async def get_notification_settings(
-    user: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
-) -> dict:
-    settings_row = await db.get(AdminNotificationSettings, user.id)
-    if settings_row is None:
-        settings_row = AdminNotificationSettings(admin_user_id=user.id)
-        db.add(settings_row)
-        await db.commit()
-        await db.refresh(settings_row)
-    return {"failure": settings_row.failure, "complete": settings_row.complete, "weekly": settings_row.weekly}
-
-
-class NotificationSettingsBody(BaseModel):
-    failure: bool
-    complete: bool
-    weekly: bool
-
-
-@router.patch("/notification-settings")
-async def update_notification_settings(
-    body: NotificationSettingsBody, user: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
-) -> dict:
-    settings_row = await db.get(AdminNotificationSettings, user.id)
-    if settings_row is None:
-        settings_row = AdminNotificationSettings(admin_user_id=user.id)
-        db.add(settings_row)
-    settings_row.failure = body.failure
-    settings_row.complete = body.complete
-    settings_row.weekly = body.weekly
-    await db.commit()
-    return {"failure": settings_row.failure, "complete": settings_row.complete, "weekly": settings_row.weekly}

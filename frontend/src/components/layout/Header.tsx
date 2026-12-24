@@ -1,4 +1,3 @@
-import bellIcon from '../../assets/icons/bell.svg'
 import { useApartment } from '../../context/ApartmentContext'
 import { useAuth } from '../../auth'
 import { HeaderShell } from './HeaderShell'
@@ -30,10 +29,6 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
       }
       right={
         <>
-          <button type="button" aria-label="알림" className="flex size-10 items-center justify-center">
-            <img src={bellIcon} alt="" className="size-[18px]" />
-          </button>
-
           <span className="hidden text-[12px] font-bold text-text-primary sm:inline">
             {user?.name ?? (isGuest ? '게스트' : '')}
           </span>

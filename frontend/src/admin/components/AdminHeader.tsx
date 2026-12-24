@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import bellIcon from "../../assets/icons/bell.svg";
 import { getAdminProfile, getDatasets } from "../api/adminApi";
 import { formatDateTime } from "../format";
 import { HeaderShell } from "../../components/layout/HeaderShell";
@@ -64,9 +63,6 @@ export function AdminHeader({
               </strong>
             </div>
           </div>
-          <button type="button" aria-label="알림" className="flex size-10 items-center justify-center">
-            <img src={bellIcon} alt="" className="size-[18px]" />
-          </button>
           <span className="hidden text-[12px] font-bold text-text-primary sm:inline">
             {name}
           </span>

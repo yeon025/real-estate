@@ -115,23 +115,6 @@ export function getAdminProfile() {
   return apiFetch<AdminProfile>('/api/admin/profile')
 }
 
-export interface NotificationSettings {
-  failure: boolean
-  complete: boolean
-  weekly: boolean
-}
-
-export function getNotificationSettings() {
-  return apiFetch<NotificationSettings>('/api/admin/notification-settings')
-}
-
-export function updateNotificationSettings(body: NotificationSettings) {
-  return apiFetch<NotificationSettings>('/api/admin/notification-settings', {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  })
-}
-
 export interface CoverageDataset {
   storedCount: number
   rangeFrom?: string

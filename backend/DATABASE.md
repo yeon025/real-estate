@@ -1,6 +1,6 @@
 # 데이터베이스 테이블 목록
 
-PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 9개 테이블.
+PostgreSQL 16, SQLAlchemy 모델 `app/db/models.py` 기준. 총 8개 테이블.
 
 ---
 
@@ -14,7 +14,6 @@ erDiagram
     COMPLEXES ||--o{ USERS : "last_active_complex (nullable)"
     COMPLEXES ||--o{ USER_FAVORITE_COMPLEXES : "complex_id"
     USERS ||--o{ USER_FAVORITE_COMPLEXES : "user_id"
-    USERS ||--o| ADMIN_NOTIFICATION_SETTINGS : "admin_user_id"
     COLLECTION_JOBS ||--o{ SALE_TRANSACTIONS : "source_job_id (nullable)"
     COLLECTION_JOBS ||--o{ RENT_TRANSACTIONS : "source_job_id (nullable)"
 
@@ -64,12 +63,6 @@ erDiagram
         varchar complex_id PK, FK
         varchar preferred_dong
         varchar preferred_ho
-    }
-    ADMIN_NOTIFICATION_SETTINGS {
-        bigint admin_user_id PK, FK
-        boolean failure
-        boolean complete
-        boolean weekly
     }
     GUEST_ANALYSIS_CALLS {
         bigint id PK
@@ -216,19 +209,6 @@ Google OAuth 사용자.
 | `created_at` | `timestamptz` NOT NULL, default `now()` | |
 | `preferred_dong` | `varchar(20)`, nullable | 공시가격 조회용 선호 동 |
 | `preferred_ho` | `varchar(20)`, nullable | 공시가격 조회용 선호 호 |
-
----
-
-## `admin_notification_settings`
-
-관리자 알림 설정 (관리자 1인당 1행).
-
-| 컬럼 | 타입 | 설명 |
-|---|---|---|
-| `admin_user_id` | `bigint` FK → `users.id`, PK | |
-| `failure` | `boolean` NOT NULL, default `true` | API 호출/DB 반영 실패 시 알림 |
-| `complete` | `boolean` NOT NULL, default `true` | 수동 수집 작업 완료 시 알림 |
-| `weekly` | `boolean` NOT NULL, default `false` | 매주 월요일 데이터 현황 요약 발송 |
 
 ---
 

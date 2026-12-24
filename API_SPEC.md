@@ -33,7 +33,7 @@
 | `/admin/history`   | 수집 이력 조회/재시도                                                | `GET /api/admin/jobs`, `GET /api/admin/jobs/{job_id}`, `POST /api/admin/collect/{kind}/call` (재시도)                            |
 | `/admin/api`       | 외부 API 연결 상태/테스트                                            | `GET /api/admin/external-apis`, `POST /api/admin/external-apis/{kind}/test`                                                                                                                      |
 | `/admin/users`     | 사용자 관리 (가입 사용자 목록·요약, 게스트 호출 추이)                | `GET /api/admin/users/summary`, `GET /api/admin/users`, `GET /api/admin/guests/summary`                                                                                                           |
-| `/admin/settings`  | 관리자 프로필 · 알림 설정                                            | `GET /api/admin/profile`, `GET /api/admin/notification-settings`, `PATCH /api/admin/notification-settings`                                                                                       |
+| `/admin/settings`  | 관리자 프로필                                                        | `GET /api/admin/profile`                                                                                                                                                                          |
 | `*` (그 외 전부)   | `/login`으로 리다이렉트                                              | -                                                                                                                                                                                                |
 
 ---
@@ -677,46 +677,6 @@ Response `200`
   "email": "...",
   "role": "admin",
   "createdAt": "..."
-}
-```
-
----
-
-### `GET /api/admin/notification-settings`
-
-Response `200`
-
-```json
-{
-  "failure": true,
-  "complete": true,
-  "weekly": false
-}
-```
-
-최초 조회 시 기본값으로 자동 생성.
-
----
-
-### `PATCH /api/admin/notification-settings`
-
-Body
-
-```json
-{
-  "failure": true,
-  "complete": true,
-  "weekly": false
-}
-```
-
-Response `200`
-
-```json
-{
-  "failure": true,
-  "complete": true,
-  "weekly": false
 }
 ```
 

@@ -193,12 +193,3 @@ class GuestAnalysisCall(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     ip_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-
-class AdminNotificationSettings(Base):
-    __tablename__ = "admin_notification_settings"
-
-    admin_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    failure: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    weekly: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
