@@ -83,6 +83,7 @@ class SaleTransaction(Base):
             "apartment_id", "floor", "deal_year", "deal_month", "deal_day", "deal_amount",
             name="uq_sale_natural_key",
         ),
+        Index("ix_sale_transactions_sgg_cd", "sgg_cd"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -111,6 +112,7 @@ class RentTransaction(Base):
             "apartment_id", "floor", "deal_year", "deal_month", "deal_day", "deposit", "monthly_rent",
             name="uq_rent_natural_key",
         ),
+        Index("ix_rent_transactions_sgg_cd", "sgg_cd"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

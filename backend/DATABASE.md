@@ -134,6 +134,8 @@ erDiagram
 
 `UNIQUE (apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)`
 
+인덱스: `ix_sale_transactions_sgg_cd (sgg_cd)`
+
 ---
 
 ## `rent_transactions`
@@ -156,6 +158,8 @@ erDiagram
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
 `UNIQUE (apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)`
+
+인덱스: `ix_rent_transactions_sgg_cd (sgg_cd)`
 
 ---
 
