@@ -260,13 +260,13 @@ export function TransactionsPage() {
 
   return (
     <AppShell>
-      <div className="flex flex-col items-start gap-3 pb-2 pt-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="flex flex-col items-start gap-3 pb-2 pt-1 sm:flex-row sm:items-end sm:justify-between sm:gap-16">
+        <div className="sm:shrink-0">
           <p className="text-[9px] font-bold tracking-[1.5px] text-[#5987bd]">TRANSACTION ANALYTICS</p>
           <h1 className="pt-1.5 text-[24px] font-semibold text-text-primary">실거래가 분석</h1>
           <p className="pt-1 text-[12px] text-text-tertiary">계약별 실거래와 월별 가격 통계를 비교합니다.</p>
         </div>
-        <div className="flex max-w-full flex-col items-start gap-1.5 sm:items-end">
+        <div className="flex max-w-full flex-col items-start gap-1.5 sm:min-w-0 sm:flex-1 sm:items-end">
           <span className="text-[11px] text-text-tertiary">전용면적</span>
           <div className="scroll-hover flex max-w-full gap-0.5 overflow-x-auto rounded-lg border border-border-1 bg-surface-3 p-1">
             {areaOptions.map((a) => (
