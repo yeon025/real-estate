@@ -45,8 +45,23 @@ def auth_headers(user: User) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def make_complex(db_session: AsyncSession, *, kapt_code: str, name: str, sigungu_code: str) -> Complex:
-    c = Complex(kapt_code=kapt_code, name=name, sigungu_code=sigungu_code, bjd_code=sigungu_code + "00000")
+async def make_complex(
+    db_session: AsyncSession,
+    *,
+    kapt_code: str,
+    name: str,
+    sigungu_code: str,
+    address: str | None = None,
+    built_date=None,
+) -> Complex:
+    c = Complex(
+        kapt_code=kapt_code,
+        name=name,
+        sigungu_code=sigungu_code,
+        bjd_code=sigungu_code + "00000",
+        address=address,
+        built_date=built_date,
+    )
     db_session.add(c)
     await db_session.commit()
     await db_session.refresh(c)

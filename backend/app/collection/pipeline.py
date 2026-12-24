@@ -150,18 +150,18 @@ async def _rematch_call(db: AsyncSession, *, params: dict, method: str) -> Colle
     # 그 건물에 딸린 대상 테이블의 거래 수를 센다 (미리보기 건수 = 새로 연결될 거래 행 수).
     combos = (
         await db.execute(
-            select(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun, func.count())
+            select(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun, Apartment.build_year, func.count())
             .select_from(table)
             .join(Apartment, Apartment.id == table.apartment_id)
             .where(Apartment.sgg_cd == sgg_cd, Apartment.complex_id.is_(None))
-            .group_by(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun)
+            .group_by(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun, Apartment.build_year)
         )
     ).all()
 
     parsed_items: list[dict] = []
-    for apt_nm, umd_nm, jibun, row_count in combos:
+    for apt_nm, umd_nm, jibun, build_year, row_count in combos:
         kapt_code = await match_complex_id(
-            db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=umd_nm or None, jibun=jibun or None
+            db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=umd_nm or None, jibun=jibun or None, build_year=build_year
         )
         if kapt_code is None:
             continue
@@ -521,7 +521,12 @@ async def _resolve_apartment(db: AsyncSession, item: dict, cache: dict) -> int:
         return cache[cache_key]
 
     complex_id = await match_complex_id(
-        db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=item.get("umd_nm"), jibun=item.get("jibun")
+        db,
+        sgg_cd=sgg_cd,
+        apt_nm=apt_nm,
+        umd_nm=item.get("umd_nm"),
+        jibun=item.get("jibun"),
+        build_year=item.get("build_year"),
     )
     if apt_seq:
         stmt = select(Apartment).where(Apartment.apt_seq == apt_seq)

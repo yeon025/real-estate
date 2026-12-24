@@ -4,6 +4,14 @@
 이름이 일치하는 단지로 한 번 더 시도한다. 둘 다 0개 또는 2개 이상 매칭되면 전부
 complex_id = None으로 남긴다 - 다른 단지를 임의로 연결하지 않기 위함이다.
 
+재건축 단지는 K-apt 단지상세의 address가 구(舊)건물 철거 당시의 지번을 그대로 물려받은 채
+등록되는 경우가 있다(예: 고덕그라시움의 address가 실거래가 지번 "693"이 아니라 철거된
+고덕주공2단지의 옛 지번으로 돼 있던 사례). 이런 경우 주소 매칭이 신축 단지의 kapt_code로
+엉뚱하게 걸려 구건물의 과거 실거래가 전체가 신축 단지에 섞여버린다. 거래의 준공연도
+(build_year)가 주어지면, 주소 매칭 결과의 공식 준공일(Complex.built_date) 연도와 10년 넘게
+차이 날 때 그 주소 매칭을 버리고 이름 매칭으로 넘어가 이 문제를 막는다. build_year가 없으면
+기존처럼 주소 매칭을 그대로 신뢰한다.
+
 이름 매칭만으로는 표기 차이를 못 따라잡는 경우가 많다(예: "LIG건영강동리가" vs 실거래가의
 "LIGA"처럼 아예 다른 표기, "강동롯데캐슬퍼스트아파트" vs "롯데캐슬퍼스트"처럼 지역명 접두어
 차이). 반면 법정동+지번은 건물의 물리적 위치 그 자체라 이름이 아무리 달라도 흔들리지 않는다.
@@ -18,6 +26,7 @@ vs "고덕 아르테온 아파트"). 정규화 후에도 둘 이상이 겹치면
 """
 
 import re
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,24 +62,47 @@ def _extract_umd_jibun(address: str | None) -> tuple[str, str] | None:
     return matches[-1]
 
 
+_MAX_BUILD_YEAR_GAP = 10
+
+
+def _build_year_mismatch(build_year: int | None, built_date: date | None) -> bool:
+    if build_year is None or built_date is None:
+        return False
+    return abs(build_year - built_date.year) > _MAX_BUILD_YEAR_GAP
+
+
 async def match_complex_id(
-    db: AsyncSession, *, sgg_cd: str | None, apt_nm: str, umd_nm: str | None = None, jibun: str | None = None
+    db: AsyncSession,
+    *,
+    sgg_cd: str | None,
+    apt_nm: str,
+    umd_nm: str | None = None,
+    jibun: str | None = None,
+    build_year: int | None = None,
 ) -> str | None:
     if not sgg_cd or not apt_nm:
         return None
     result = await db.execute(
-        select(Complex.kapt_code, Complex.name, Complex.address).where(Complex.sigungu_code == sgg_cd)
+        select(Complex.kapt_code, Complex.name, Complex.address, Complex.built_date).where(
+            Complex.sigungu_code == sgg_cd
+        )
     )
     rows = result.all()
 
     if umd_nm and jibun:
         target_addr = (umd_nm, jibun)
-        addr_matches = [kapt_code for kapt_code, _, address in rows if _extract_umd_jibun(address) == target_addr]
+        addr_matches = [
+            (kapt_code, built_date)
+            for kapt_code, _, address, built_date in rows
+            if _extract_umd_jibun(address) == target_addr
+        ]
         if len(addr_matches) == 1:
-            return addr_matches[0]
+            kapt_code, built_date = addr_matches[0]
+            if not _build_year_mismatch(build_year, built_date):
+                return kapt_code
 
     target_name = _normalize_name(apt_nm)
-    name_matches = [kapt_code for kapt_code, name, _ in rows if _normalize_name(name) == target_name]
+    name_matches = [kapt_code for kapt_code, name, _, _ in rows if _normalize_name(name) == target_name]
     if len(name_matches) == 1:
         return name_matches[0]
     return None
