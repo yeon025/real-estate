@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from app.collection import pipeline
 from app.collection.pipeline import PipelineError
 from app.db.models import Apartment, CollectionJob, SaleTransaction
-from app.services import apartment_sale_service
+from app.services import apartment_sale_service, complex_service
 from tests.conftest import make_complex
 
 SALE_XML = """<?xml version="1.0" encoding="utf-8" standalone="yes"?><response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header><body><items><item><aptNm>도곡렉슬</aptNm><buildYear>2006</buildYear><dealAmount>215,000</dealAmount><dealDay>28</dealDay><dealMonth>9</dealMonth><dealYear>2024</dealYear><dealingGbn>중개거래</dealingGbn><excluUseAr>59.9772</excluUseAr><floor>18</floor><jibun>527</jibun><sggCd>99999</sggCd><umdNm>도곡동</umdNm></item><item><aptNm>은마</aptNm><buildYear>1979</buildYear><dealAmount>262,500</dealAmount><dealDay>30</dealDay><dealMonth>9</dealMonth><dealYear>2024</dealYear><excluUseAr>76.79</excluUseAr><floor>4</floor><jibun>316</jibun><sggCd>99999</sggCd><umdNm>대치동</umdNm></item></items><numOfRows>2</numOfRows><pageNo>1</pageNo><totalCount>2</totalCount></body></response>"""
@@ -247,3 +247,30 @@ async def test_rematch_links_building_not_every_transaction(db_session, mock_sal
         await db_session.execute(select(Apartment).where(Apartment.apt_nm == "도곡렉슬", Apartment.sgg_cd == "99999"))
     ).scalar_one()
     assert apartment.complex_id == "R1"
+
+
+async def test_complex_list_service_error_envelope_is_not_reported_as_empty_region(db_session, monkeypatch):
+    """공식 API가 OpenAPI_ServiceResponse 오류 봉투(예: HTTP_ERROR)를 주면, '해당 지역에 단지가 없다'로
+    단정하지 말고 실제 오류 사유를 보여줘야 한다."""
+    error_body = {
+        "ok": True,
+        "status_code": 200,
+        "content_type": "application/json",
+        "json": {
+            "OpenAPI_ServiceResponse": {
+                "cmmMsgHeader": {"errMsg": "HTTP_ERROR", "returnAuthMsg": "HTTP 에러", "returnReasonCode": "04"}
+            }
+        },
+        "raw": "{}",
+    }
+
+    async def _fake(sigungu_code, page_no=1, num_of_rows=100):
+        return error_body
+
+    monkeypatch.setattr(complex_service, "get_apartment_complexes", _fake)
+
+    job = await pipeline.call(db_session, kind="complex_list", params={"sigungu_code": "11680"})
+    assert job.state == "failed"
+    assert job.error_title == "공식 API 오류 응답"
+    assert "HTTP 에러" in job.error_detail and "returnReasonCode=04" in job.error_detail
+    assert "등록된 단지가 없습니다" not in job.error_detail

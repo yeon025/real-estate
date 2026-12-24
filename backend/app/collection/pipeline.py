@@ -381,6 +381,21 @@ async def _call(db: AsyncSession, *, kind: str, params: dict, method: str = "수
                 job.raw_response = result.get("raw")
                 items = retry_items
 
+        # 재시도 후에도 비어 있으면 "해당 지역에 단지가 없다"로 단정하기 전에, complex_info와
+        # 동일하게 OpenAPI_ServiceResponse 오류 봉투(예: HTTP_ERROR)가 온 건 아닌지 먼저 확인한다.
+        if not items:
+            service_err = ((result.get("json") or {}).get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader")
+            if service_err:
+                job.error_title = "공식 API 오류 응답"
+                job.error_detail = (
+                    f"sigunguCode={params['sigungu_code']}: {service_err.get('returnAuthMsg') or service_err.get('errMsg')} "
+                    f"(returnReasonCode={service_err.get('returnReasonCode')})"
+                )
+                db.add(job)
+                await db.commit()
+                await db.refresh(job)
+                return job
+
         total_count = (((result.get("json") or {}).get("response") or {}).get("body") or {}).get("totalCount", len(items))
         job.requested_count = total_count
         for raw_item in items:
