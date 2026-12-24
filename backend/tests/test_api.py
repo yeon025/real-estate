@@ -70,6 +70,22 @@ async def test_active_complex_switch(client, db_session):
     assert me.json()["lastActiveComplex"] == "SW_A"
 
 
+async def test_search_complexes_missing_info_filters_uncollected(client, db_session):
+    collected = await make_complex(db_session, kapt_code="INFO_OK", name="정보있음", sigungu_code="11680")
+    collected.raw_basic = {"kaptCode": "INFO_OK"}
+    db_session.add(collected)
+    await db_session.commit()
+    await make_complex(db_session, kapt_code="INFO_NO", name="정보없음", sigungu_code="11680")
+
+    res_all = await client.get("/api/complexes/search", params={"sigungu_code": "11680"})
+    assert {c["id"] for c in res_all.json()["items"]} == {"INFO_OK", "INFO_NO"}
+
+    res_missing = await client.get(
+        "/api/complexes/search", params={"sigungu_code": "11680", "missing_info": "true"}
+    )
+    assert [c["id"] for c in res_missing.json()["items"]] == ["INFO_NO"]
+
+
 async def test_transactions_and_stats_use_only_matched_complex_rows(client, db_session):
     complex_a = await make_complex(db_session, kapt_code="STAT_A", name="통계단지", sigungu_code="11680")
     matched = await make_apartment(db_session, complex_id=complex_a.kapt_code, apt_nm="통계단지", umd_nm="역삼동")

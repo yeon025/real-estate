@@ -85,6 +85,7 @@ async def search_complexes(
     q: str = "",
     sigungu_code: str | None = None,
     sigungu_prefix: str | None = None,
+    missing_info: bool = False,
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -96,6 +97,10 @@ async def search_complexes(
         stmt = stmt.where(Complex.sigungu_code == sigungu_code)
     elif sigungu_prefix:
         stmt = stmt.where(Complex.sigungu_code.like(f"{sigungu_prefix}%"))
+    if missing_info:
+        # "단지 기본정보"(AptBasisInfoServiceV5)를 한 번도 성공적으로 수집하지 못한 단지만.
+        # raw_basic은 그 수집이 성공했을 때만 채워진다(단지목록 수집만으로는 채워지지 않음).
+        stmt = stmt.where(Complex.raw_basic.is_(None))
     result = await db.execute(stmt)
     return {"items": [_complex_out(c) for c in result.scalars().all()]}
 

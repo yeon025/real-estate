@@ -115,7 +115,7 @@ Response `200`
 
 ### `GET /api/complexes/search`
 
-Query: `q` (string, 단지명 부분일치, 생략 시 전체) · `limit` (int, 기본 20)
+Query: `q` (string, 단지명 부분일치, 생략 시 전체) · `sigungu_code` (string) · `sigungu_prefix` (string, 시/도 전체 범위) · `missing_info` (bool, 기본 false — true면 단지 기본정보를 아직 수집하지 못한 단지만) · `limit` (int, 기본 20)
 
 Response `200`
 

@@ -42,10 +42,16 @@ export function searchComplexes(q: string, limit = 20) {
 }
 
 // 관리자 '데이터 수집' 화면에서 지역(구/군 또는 시/도 전체)으로 이미 수집된 단지를 찾을 때 쓴다.
-export function searchComplexesByRegion(params: { sigunguCode?: string; sigunguPrefix?: string; limit?: number }) {
+export function searchComplexesByRegion(params: {
+  sigunguCode?: string
+  sigunguPrefix?: string
+  missingInfo?: boolean
+  limit?: number
+}) {
   const qs = new URLSearchParams()
   if (params.sigunguCode) qs.set('sigungu_code', params.sigunguCode)
   if (params.sigunguPrefix) qs.set('sigungu_prefix', params.sigunguPrefix)
+  if (params.missingInfo) qs.set('missing_info', 'true')
   qs.set('limit', String(params.limit ?? 500))
   return apiFetch<{ items: ApiComplex[] }>(`/api/complexes/search?${qs.toString()}`)
 }

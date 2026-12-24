@@ -172,7 +172,7 @@ async function buildComplexInfoJobs(
   regionValue: string,
   kaptValue: string,
 ): Promise<{ jobs: BatchJobSpec[]; title: string }> {
-  if (kaptValue !== "ALL") {
+  if (kaptValue !== "ALL" && kaptValue !== "MISSING") {
     return {
       jobs: [
         {
@@ -185,22 +185,29 @@ async function buildComplexInfoJobs(
     };
   }
 
+  const missingOnly = kaptValue === "MISSING";
   const isAll = regionValue.startsWith("ALL:");
   const res = isAll
     ? await searchComplexesByRegion({
         sigunguPrefix: regionValue.slice(4),
+        missingInfo: missingOnly,
         limit: 1000,
       })
-    : await searchComplexesByRegion({ sigunguCode: regionValue, limit: 1000 });
+    : await searchComplexesByRegion({
+        sigunguCode: regionValue,
+        missingInfo: missingOnly,
+        limit: 1000,
+      });
 
   const jobs: BatchJobSpec[] = res.items.map((c) => ({
     key: c.id,
     label: c.name,
     params: { kapt_code: c.id },
   }));
-  const title = isAll
-    ? `${REGION_SIDO.find((s) => s.code === regionValue.slice(4))?.name ?? ""} 전체 단지`
-    : `${findDistrictLabel(regionValue) ?? ""} 전체 단지`;
+  const regionLabel = isAll
+    ? REGION_SIDO.find((s) => s.code === regionValue.slice(4))?.name ?? ""
+    : findDistrictLabel(regionValue) ?? "";
+  const title = missingOnly ? `${regionLabel} 미수집 단지` : `${regionLabel} 전체 단지`;
   return { jobs, title };
 }
 
@@ -407,24 +414,31 @@ function ComplexPicker({
   onChange: (v: string) => void;
 }) {
   const [complexes, setComplexes] = useState<ApiComplex[]>([]);
+  const [missingCount, setMissingCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setMissingCount(null);
     const isAll = regionValue.startsWith("ALL:");
-    const req = isAll
-      ? searchComplexesByRegion({
-          sigunguPrefix: regionValue.slice(4),
-          limit: 1000,
-        })
-      : searchComplexesByRegion({ sigunguCode: regionValue, limit: 1000 });
-    req
-      .then((res) => {
-        if (!cancelled) setComplexes(res.items);
+    const regionParams = isAll
+      ? { sigunguPrefix: regionValue.slice(4) }
+      : { sigunguCode: regionValue };
+    Promise.all([
+      searchComplexesByRegion({ ...regionParams, limit: 1000 }),
+      searchComplexesByRegion({ ...regionParams, missingInfo: true, limit: 1000 }),
+    ])
+      .then(([all, missing]) => {
+        if (cancelled) return;
+        setComplexes(all.items);
+        setMissingCount(missing.items.length);
       })
       .catch(() => {
-        if (!cancelled) setComplexes([]);
+        if (!cancelled) {
+          setComplexes([]);
+          setMissingCount(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -444,6 +458,9 @@ function ComplexPicker({
       >
         <option value="ALL">
           전체 ({loading ? "..." : complexes.length}개 단지)
+        </option>
+        <option value="MISSING">
+          수집 안 한 단지만 ({loading || missingCount === null ? "..." : missingCount}개)
         </option>
         {complexes.map((c) => (
           <option key={c.id} value={c.id}>
@@ -800,7 +817,9 @@ export function CollectionPage() {
         );
         if (jobs.length === 0) {
           setBatchError(
-            "선택한 지역에 수집된 단지가 없습니다. 먼저 단지목록을 수집하세요.",
+            values.kapt_code === "MISSING"
+              ? "선택한 지역은 모든 단지의 기본정보를 이미 수집했습니다."
+              : "선택한 지역에 수집된 단지가 없습니다. 먼저 단지목록을 수집하세요.",
           );
           return;
         }
@@ -861,7 +880,9 @@ export function CollectionPage() {
               String(values.target ?? "both"),
             )
           : null;
-  const isComplexInfoAll = tab === "complex_info" && values.kapt_code === "ALL";
+  const isComplexInfoAll =
+    tab === "complex_info" &&
+    (values.kapt_code === "ALL" || values.kapt_code === "MISSING");
   const isBatchMode =
     (regionJobsPreview?.jobs.length ?? 0) > 1 || isComplexInfoAll;
   const overCap = (regionJobsPreview?.jobs.length ?? 0) > MAX_BATCH_JOBS;
@@ -982,7 +1003,9 @@ export function CollectionPage() {
                   : tab === "rematch"
                     ? '외부 API를 호출하지 않고, 이미 저장된 거래 중 단지와 연결되지 않은 것만 DB 안에서 다시 매칭해 봅니다. 기존에 연결된 거래는 건드리지 않습니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
                     : isComplexInfoAll
-                      ? '선택한 지역에 수집된 단지 전체를 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
+                      ? values.kapt_code === "MISSING"
+                        ? '선택한 지역에서 단지 기본정보를 아직 수집하지 못한 단지만 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
+                        : '선택한 지역에 수집된 단지 전체를 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.'
                       : isBatchMode
                         ? `실제 API를 총 ${regionJobsPreview?.jobs.length}건 순서대로 호출해 미리보기만 진행합니다. 결과를 확인한 뒤 "데이터베이스 반영"을 눌러야 저장됩니다.`
                         : '이 버튼은 외부 API를 실제로 호출합니다. 호출 결과는 검증만 하고, DB에는 "데이터베이스 반영"을 눌러야 저장됩니다.'}
