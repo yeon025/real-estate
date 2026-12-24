@@ -82,6 +82,20 @@ def _parse_exclu_use_ar(raw: dict[str, str]) -> tuple[float | None, str | None]:
     return area, None
 
 
+# floor는 거래 테이블의 자연키(PK)에 포함되어 NULL을 허용할 수 없다 - 공식 API가 층수를
+# 안 주거나(지하/필로티 등 표기 문제) 말이 안 되는 값을 주면 insert 전체가 실패하므로, 여기서
+# 미리 걸러 반영 대상에서 제외한다. 실제 데이터는 -1(지하1층)~68층 범위라 여유를 크게 둔다.
+_MIN_FLOOR = -10
+_MAX_FLOOR = 200
+
+
+def _parse_floor(raw: dict[str, str]) -> tuple[int | None, str | None]:
+    floor = _parse_int(raw.get("floor"))
+    if floor is None or floor < _MIN_FLOOR or floor > _MAX_FLOOR:
+        return None, f"floor='{raw.get('floor')}'"
+    return floor, None
+
+
 def normalize_sale_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
     """성공하면 (정규화된 dict, None), 실패하면 (None, 실패 사유)."""
     required = ["aptNm", "sggCd", "dealYear", "dealMonth", "dealDay", "dealAmount"]
@@ -102,6 +116,10 @@ def normalize_sale_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
     if area_error:
         return None, f"{raw['aptNm']}({raw['sggCd']}): 비정상적인 전용면적 값 - {area_error}"
 
+    floor, floor_error = _parse_floor(raw)
+    if floor_error:
+        return None, f"{raw['aptNm']}({raw['sggCd']}): 비정상적인 층 값 - {floor_error}"
+
     return {
         "apt_nm": raw["aptNm"],
         "sgg_cd": raw["sggCd"],
@@ -109,7 +127,7 @@ def normalize_sale_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
         "jibun": raw.get("jibun") or None,
         "build_year": _parse_int(raw.get("buildYear")),
         "exclu_use_ar": exclu_use_ar,
-        "floor": _parse_int(raw.get("floor")),
+        "floor": floor,
         "deal_year": deal_year,
         "deal_month": deal_month,
         "deal_day": deal_day,
@@ -140,6 +158,10 @@ def normalize_rent_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
     if area_error:
         return None, f"{raw['aptNm']}({raw['sggCd']}): 비정상적인 전용면적 값 - {area_error}"
 
+    floor, floor_error = _parse_floor(raw)
+    if floor_error:
+        return None, f"{raw['aptNm']}({raw['sggCd']}): 비정상적인 층 값 - {floor_error}"
+
     return {
         "apt_seq": raw.get("aptSeq") or None,
         "apt_nm": raw["aptNm"],
@@ -148,7 +170,7 @@ def normalize_rent_item(raw: dict[str, str]) -> tuple[dict | None, str | None]:
         "jibun": raw.get("jibun") or None,
         "build_year": _parse_int(raw.get("buildYear")),
         "exclu_use_ar": exclu_use_ar,
-        "floor": _parse_int(raw.get("floor")),
+        "floor": floor,
         "deal_year": deal_year,
         "deal_month": deal_month,
         "deal_day": deal_day,

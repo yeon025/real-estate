@@ -93,15 +93,15 @@ async def test_transactions_and_stats_use_only_matched_complex_rows(client, db_s
     db_session.add_all(
         [
             SaleTransaction(
-                apartment_id=matched.id, sgg_cd="11680",
+                apartment_id=matched.id, sgg_cd="11680", floor=1,
                 deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000,
             ),
             SaleTransaction(
-                apartment_id=matched.id, sgg_cd="11680",
+                apartment_id=matched.id, sgg_cd="11680", floor=2,
                 deal_year=2024, deal_month=9, deal_day=2, deal_amount=120000,
             ),
             SaleTransaction(
-                apartment_id=other.id, sgg_cd="11680",
+                apartment_id=other.id, sgg_cd="11680", floor=3,
                 deal_year=2024, deal_month=9, deal_day=3, deal_amount=999999,
             ),
         ]
@@ -127,15 +127,15 @@ async def test_monthly_series_groups_by_month(client, db_session):
     db_session.add_all(
         [
             SaleTransaction(
-                apartment_id=apartment.id, sgg_cd="11680",
+                apartment_id=apartment.id, sgg_cd="11680", floor=1,
                 deal_year=2024, deal_month=9, deal_day=1, deal_amount=100000,
             ),
             SaleTransaction(
-                apartment_id=apartment.id, sgg_cd="11680",
+                apartment_id=apartment.id, sgg_cd="11680", floor=2,
                 deal_year=2024, deal_month=9, deal_day=5, deal_amount=200000,
             ),
             SaleTransaction(
-                apartment_id=apartment.id, sgg_cd="11680",
+                apartment_id=apartment.id, sgg_cd="11680", floor=3,
                 deal_year=2024, deal_month=10, deal_day=1, deal_amount=150000,
             ),
         ]
@@ -243,7 +243,8 @@ async def test_coverage_summary_and_months(client, db_session):
     db_session.add_all([sale(1, 1, 100), sale(2, 1, 200), sale(3, 3, 300)])
     db_session.add(
         RentTransaction(
-            apartment_id=apartment.id, sgg_cd=code, deal_year=2025, deal_month=2, deal_day=1, deposit=1, monthly_rent=0,
+            apartment_id=apartment.id, sgg_cd=code, floor=1, deal_year=2025, deal_month=2, deal_day=1,
+            deposit=1, monthly_rent=0,
         )
     )
     db_session.add(

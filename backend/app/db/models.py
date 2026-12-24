@@ -13,7 +13,6 @@ from sqlalchemy import (
     Numeric,
     SmallInteger,
     String,
-    UniqueConstraint,
     func,
     text,
 )
@@ -75,26 +74,20 @@ class Apartment(Base):
 
 class SaleTransaction(Base):
     """RTMSDataSvcAptTrade 원본 필드. 건물 정보(이름/법정동/지번/준공연도/단지 연결)는 apartments에 있다.
-    공식 API가 거래 고유ID를 주지 않으므로 자연키 UNIQUE 제약으로 중복 수집을 막는다."""
+    공식 API가 거래 고유ID를 주지 않으므로, 자연키 자체를 PK로 써서 surrogate id 없이 중복 수집을 막는다
+    (surrogate id는 어디서도 참조되지 않는 채 자기 전용 인덱스만 차지하고 있었다)."""
 
     __tablename__ = "sale_transactions"
-    __table_args__ = (
-        UniqueConstraint(
-            "apartment_id", "floor", "deal_year", "deal_month", "deal_day", "deal_amount",
-            name="uq_sale_natural_key",
-        ),
-        Index("ix_sale_transactions_sgg_cd", "sgg_cd"),
-    )
+    __table_args__ = (Index("ix_sale_transactions_sgg_cd", "sgg_cd"),)
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    apartment_id: Mapped[int] = mapped_column(ForeignKey("apartments.id"), nullable=False)
+    apartment_id: Mapped[int] = mapped_column(ForeignKey("apartments.id"), primary_key=True)
+    floor: Mapped[int] = mapped_column(Integer, primary_key=True)
+    deal_year: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    deal_month: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    deal_day: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    deal_amount: Mapped[int] = mapped_column(Integer, primary_key=True)  # 만원
     sgg_cd: Mapped[str] = mapped_column(String(5), nullable=False)  # 시군구 집계 편의를 위해 거래에도 둔다
     exclu_use_ar: Mapped[float | None] = mapped_column(Numeric(7, 2))
-    floor: Mapped[int | None] = mapped_column(Integer)
-    deal_year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    deal_month: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    deal_day: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    deal_amount: Mapped[int] = mapped_column(Integer, nullable=False)  # 만원
     dealing_gbn: Mapped[str | None] = mapped_column(String(50))
     cdeal_type: Mapped[str | None] = mapped_column(String(20))
     cdeal_day: Mapped[str | None] = mapped_column(String(20))
@@ -104,27 +97,21 @@ class SaleTransaction(Base):
 
 class RentTransaction(Base):
     """RTMSDataSvcAptRent 원본 필드. 건물 정보는 apartments에 있다. monthly_rent == 0 이면 전세, 아니면 월세
-    (공식 API가 '전세/월세' 구분 필드를 따로 주지 않아 금액으로 구분하는 것이 유일하게 확인된 방법)."""
+    (공식 API가 '전세/월세' 구분 필드를 따로 주지 않아 금액으로 구분하는 것이 유일하게 확인된 방법).
+    매매와 같은 이유로 surrogate id 없이 자연키를 PK로 쓴다."""
 
     __tablename__ = "rent_transactions"
-    __table_args__ = (
-        UniqueConstraint(
-            "apartment_id", "floor", "deal_year", "deal_month", "deal_day", "deposit", "monthly_rent",
-            name="uq_rent_natural_key",
-        ),
-        Index("ix_rent_transactions_sgg_cd", "sgg_cd"),
-    )
+    __table_args__ = (Index("ix_rent_transactions_sgg_cd", "sgg_cd"),)
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    apartment_id: Mapped[int] = mapped_column(ForeignKey("apartments.id"), nullable=False)
+    apartment_id: Mapped[int] = mapped_column(ForeignKey("apartments.id"), primary_key=True)
+    floor: Mapped[int] = mapped_column(Integer, primary_key=True)
+    deal_year: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    deal_month: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    deal_day: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    deposit: Mapped[int] = mapped_column(Integer, primary_key=True)  # 만원
+    monthly_rent: Mapped[int] = mapped_column(Integer, primary_key=True)  # 만원, 전세면 0
     sgg_cd: Mapped[str] = mapped_column(String(5), nullable=False)
     exclu_use_ar: Mapped[float | None] = mapped_column(Numeric(7, 2))
-    floor: Mapped[int | None] = mapped_column(Integer)
-    deal_year: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    deal_month: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    deal_day: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    deposit: Mapped[int] = mapped_column(Integer, nullable=False)  # 만원
-    monthly_rent: Mapped[int] = mapped_column(Integer, nullable=False)  # 만원, 전세면 0
     contract_type: Mapped[str | None] = mapped_column(String(20))
     contract_term: Mapped[str | None] = mapped_column(String(20))
     source_job_id: Mapped[int | None] = mapped_column(ForeignKey("collection_jobs.id"))

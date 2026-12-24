@@ -34,17 +34,23 @@ erDiagram
         varchar complex_id FK
     }
     SALE_TRANSACTIONS {
-        bigint id PK
-        integer apartment_id FK
+        integer apartment_id PK, FK
+        integer floor PK
+        smallint deal_year PK
+        smallint deal_month PK
+        smallint deal_day PK
+        integer deal_amount PK
         varchar sgg_cd
         numeric exclu_use_ar
-        integer deal_amount
     }
     RENT_TRANSACTIONS {
-        bigint id PK
-        integer apartment_id FK
-        integer deposit
-        integer monthly_rent
+        integer apartment_id PK, FK
+        integer floor PK
+        smallint deal_year PK
+        smallint deal_month PK
+        smallint deal_day PK
+        integer deposit PK
+        integer monthly_rent PK
     }
     COLLECTION_JOBS {
         bigint id PK
@@ -111,6 +117,8 @@ erDiagram
 
 부분 UNIQUE: `apt_seq <> ''`이면 `(apt_seq)`(`uq_apartments_seq`), `apt_seq = ''`이면 `(sgg_cd, umd_nm, jibun, apt_nm)`(`uq_apartments_name`)
 
+인덱스: `ix_apartments_complex_id (complex_id)`
+
 ---
 
 ## `sale_transactions`
@@ -119,20 +127,19 @@ erDiagram
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `id` | `bigserial` PK | |
-| `apartment_id` | `integer` FK → `apartments.id` NOT NULL | 건물 정보(이름/법정동/지번/준공연도/단지 연결)는 `apartments`에 있다 |
+| `apartment_id` | `integer` PK, FK → `apartments.id` NOT NULL | 건물 정보(이름/법정동/지번/준공연도/단지 연결)는 `apartments`에 있다 |
+| `floor` | `integer` PK NOT NULL | |
+| `deal_year` / `deal_month` / `deal_day` | `smallint` PK NOT NULL | |
+| `deal_amount` | `integer` PK NOT NULL | 만원 단위 (원본은 `"172,500"` 문자열) |
 | `sgg_cd` | `varchar(5)` NOT NULL | |
 | `exclu_use_ar` | `numeric(7,2)` | 전용면적 |
-| `floor` | `integer` | |
-| `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |
-| `deal_amount` | `integer` NOT NULL | 만원 단위 (원본은 `"172,500"` 문자열) |
 | `dealing_gbn` | `varchar(50)` | 거래 유형 (중개거래 / 직거래) |
 | `cdeal_type` | `varchar(20)` | 계약 해제 여부 (O면 해제된 거래) |
 | `cdeal_day` | `varchar(20)` | 해제 신고일 |
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
-`UNIQUE (apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)`
+PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)` — 공식 API가 거래 고유ID를 안 줘서 자연키를 그대로 PK로 쓴다 (surrogate id 없음)
 
 인덱스: `ix_sale_transactions_sgg_cd (sgg_cd)`
 
@@ -144,20 +151,19 @@ erDiagram
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `id` | `bigserial` PK | |
-| `apartment_id` | `integer` FK → `apartments.id` NOT NULL | |
+| `apartment_id` | `integer` PK, FK → `apartments.id` NOT NULL | |
+| `floor` | `integer` PK NOT NULL | |
+| `deal_year` / `deal_month` / `deal_day` | `smallint` PK NOT NULL | |
+| `deposit` | `integer` PK NOT NULL | 만원 |
+| `monthly_rent` | `integer` PK NOT NULL | 만원, 전세면 0 |
 | `sgg_cd` | `varchar(5)` NOT NULL | |
 | `exclu_use_ar` | `numeric(7,2)` | |
-| `floor` | `integer` | |
-| `deal_year` / `deal_month` / `deal_day` | `smallint` NOT NULL | |
-| `deposit` | `integer` NOT NULL | 만원 |
-| `monthly_rent` | `integer` NOT NULL | 만원, 전세면 0 |
 | `contract_type` | `varchar(20)` | 계약 구분 (신규 / 갱신) |
 | `contract_term` | `varchar(20)` | 계약 기간 |
 | `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
-`UNIQUE (apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)`
+PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)` — 공식 API가 거래 고유ID를 안 줘서 자연키를 그대로 PK로 쓴다 (surrogate id 없음)
 
 인덱스: `ix_rent_transactions_sgg_cd (sgg_cd)`
 

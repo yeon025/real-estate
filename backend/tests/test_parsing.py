@@ -62,7 +62,10 @@ def test_normalize_rent_item_success_wolse():
 
 
 def test_normalize_rent_item_jeonse_has_zero_monthly_rent_when_missing():
-    raw = {"aptNm": "A", "sggCd": "11680", "dealYear": "2024", "dealMonth": "9", "dealDay": "1", "deposit": "80,000"}
+    raw = {
+        "aptNm": "A", "sggCd": "11680", "floor": "3",
+        "dealYear": "2024", "dealMonth": "9", "dealDay": "1", "deposit": "80,000",
+    }
     normalized, reason = normalize_rent_item(raw)
     assert reason is None
     assert normalized["monthly_rent"] == 0  # monthlyRent 필드 자체가 없으면 전세로 취급

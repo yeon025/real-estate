@@ -150,7 +150,7 @@ async def _rematch_call(db: AsyncSession, *, params: dict, method: str) -> Colle
     # 그 건물에 딸린 대상 테이블의 거래 수를 센다 (미리보기 건수 = 새로 연결될 거래 행 수).
     combos = (
         await db.execute(
-            select(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun, func.count(table.id))
+            select(Apartment.apt_nm, Apartment.umd_nm, Apartment.jibun, func.count())
             .select_from(table)
             .join(Apartment, Apartment.id == table.apartment_id)
             .where(Apartment.sgg_cd == sgg_cd, Apartment.complex_id.is_(None))
@@ -573,16 +573,16 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
 
     if job.kind in ("sale", "rent"):
         model = SaleTransaction if job.kind == "sale" else RentTransaction
-        constraint = "uq_sale_natural_key" if job.kind == "sale" else "uq_rent_natural_key"
+        constraint = "sale_transactions_pkey" if job.kind == "sale" else "rent_transactions_pkey"
         apartment_cache: dict = {}
         for item in items:
             apartment_id = await _resolve_apartment(db, item, apartment_cache)
             row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
             row.update(apartment_id=apartment_id, source_job_id=job.id)
             # 이미 있는 거래는 건드리지 않는다(행을 다시 쓰면 디스크만 낭비된다). INSERT가 일어나 행이 돌아오면 신규,
-            # 충돌로 건너뛰어 아무것도 안 돌아오면 이미 저장된 거래다.
+            # 충돌로 건너뛰어 아무것도 안 돌아오면 이미 저장된 거래다. surrogate id가 없으니 PK 컬럼 아무거나 리턴받아 확인한다.
             result = await db.execute(
-                pg_insert(model).values(**row).on_conflict_do_nothing(constraint=constraint).returning(model.id)
+                pg_insert(model).values(**row).on_conflict_do_nothing(constraint=constraint).returning(model.apartment_id)
             )
             if result.first() is not None:
                 inserted += 1
