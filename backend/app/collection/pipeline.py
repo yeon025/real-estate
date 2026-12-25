@@ -580,19 +580,26 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
         model = SaleTransaction if job.kind == "sale" else RentTransaction
         constraint = "sale_transactions_pkey" if job.kind == "sale" else "rent_transactions_pkey"
         apartment_cache: dict = {}
+        rows = []
         for item in items:
             apartment_id = await _resolve_apartment(db, item, apartment_cache)
             row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
             row.update(apartment_id=apartment_id)
-            # 이미 있는 거래는 건드리지 않는다(행을 다시 쓰면 디스크만 낭비된다). INSERT가 일어나 행이 돌아오면 신규,
-            # 충돌로 건너뛰어 아무것도 안 돌아오면 이미 저장된 거래다. surrogate id가 없으니 PK 컬럼 아무거나 리턴받아 확인한다.
+            rows.append(row)
+
+        # 행 하나당 INSERT를 한 번씩 실행하면 네트워크 왕복이 건수만큼 쌓여 느려지므로,
+        # 여러 건을 하나의 INSERT 문으로 묶어서 왕복 횟수를 줄인다.
+        # 이미 있는 거래는 건드리지 않는다(행을 다시 쓰면 디스크만 낭비된다). INSERT가 일어나 행이 돌아오면 신규,
+        # 충돌로 건너뛰어 아무것도 안 돌아오면 이미 저장된 거래다. surrogate id가 없으니 PK 컬럼 아무거나 리턴받아 확인한다.
+        CHUNK_SIZE = 500
+        for i in range(0, len(rows), CHUNK_SIZE):
+            chunk = rows[i : i + CHUNK_SIZE]
             result = await db.execute(
-                pg_insert(model).values(**row).on_conflict_do_nothing(constraint=constraint).returning(model.apartment_id)
+                pg_insert(model).values(chunk).on_conflict_do_nothing(constraint=constraint).returning(model.apartment_id)
             )
-            if result.first() is not None:
-                inserted += 1
-            else:
-                updated += 1
+            chunk_inserted = len(result.all())
+            inserted += chunk_inserted
+            updated += len(chunk) - chunk_inserted
 
     elif job.kind == "rematch":
         sgg_cd = job.request_params["sgg_cd"]
