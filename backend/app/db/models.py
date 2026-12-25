@@ -91,7 +91,6 @@ class SaleTransaction(Base):
     dealing_gbn: Mapped[str | None] = mapped_column(String(50))
     cdeal_type: Mapped[str | None] = mapped_column(String(20))
     cdeal_day: Mapped[str | None] = mapped_column(String(20))
-    source_job_id: Mapped[int | None] = mapped_column(ForeignKey("collection_jobs.id"))
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -114,7 +113,6 @@ class RentTransaction(Base):
     exclu_use_ar: Mapped[float | None] = mapped_column(Numeric(7, 2))
     contract_type: Mapped[str | None] = mapped_column(String(20))
     contract_term: Mapped[str | None] = mapped_column(String(20))
-    source_job_id: Mapped[int | None] = mapped_column(ForeignKey("collection_jobs.id"))
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

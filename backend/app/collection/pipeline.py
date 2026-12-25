@@ -583,7 +583,7 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
         for item in items:
             apartment_id = await _resolve_apartment(db, item, apartment_cache)
             row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
-            row.update(apartment_id=apartment_id, source_job_id=job.id)
+            row.update(apartment_id=apartment_id)
             # 이미 있는 거래는 건드리지 않는다(행을 다시 쓰면 디스크만 낭비된다). INSERT가 일어나 행이 돌아오면 신규,
             # 충돌로 건너뛰어 아무것도 안 돌아오면 이미 저장된 거래다. surrogate id가 없으니 PK 컬럼 아무거나 리턴받아 확인한다.
             result = await db.execute(

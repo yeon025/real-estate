@@ -14,8 +14,6 @@ erDiagram
     COMPLEXES ||--o{ USERS : "last_active_complex (nullable)"
     COMPLEXES ||--o{ USER_FAVORITE_COMPLEXES : "complex_id"
     USERS ||--o{ USER_FAVORITE_COMPLEXES : "user_id"
-    COLLECTION_JOBS ||--o{ SALE_TRANSACTIONS : "source_job_id (nullable)"
-    COLLECTION_JOBS ||--o{ RENT_TRANSACTIONS : "source_job_id (nullable)"
 
     COMPLEXES {
         varchar kapt_code PK
@@ -136,7 +134,6 @@ erDiagram
 | `dealing_gbn` | `varchar(50)` | 거래 유형 (중개거래 / 직거래) |
 | `cdeal_type` | `varchar(20)` | 계약 해제 여부 (O면 해제된 거래) |
 | `cdeal_day` | `varchar(20)` | 해제 신고일 |
-| `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
 PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)` — 공식 API가 거래 고유ID를 안 줘서 자연키를 그대로 PK로 쓴다 (surrogate id 없음)
@@ -160,7 +157,6 @@ PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deal_amount
 | `exclu_use_ar` | `numeric(7,2)` | |
 | `contract_type` | `varchar(20)` | 계약 구분 (신규 / 갱신) |
 | `contract_term` | `varchar(20)` | 계약 기간 |
-| `source_job_id` | `bigint` FK → `collection_jobs.id`, nullable | |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
 PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)` — 공식 API가 거래 고유ID를 안 줘서 자연키를 그대로 PK로 쓴다 (surrogate id 없음)
