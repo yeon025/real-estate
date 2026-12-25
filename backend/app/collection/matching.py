@@ -79,15 +79,24 @@ async def match_complex_id(
     umd_nm: str | None = None,
     jibun: str | None = None,
     build_year: int | None = None,
+    rows_cache: dict | None = None,
 ) -> str | None:
+    """rows_cache를 넘기면 시군구(sgg_cd)별 단지 목록을 호출자 쪽에 캐싱해 재사용한다 - 한 번의
+    적용 작업 안에서는 거의 항상 같은 시군구라, 건물마다 매번 다시 조회하면 동일한 쿼리를
+    수백 번 반복하게 된다."""
     if not sgg_cd or not apt_nm:
         return None
-    result = await db.execute(
-        select(Complex.kapt_code, Complex.name, Complex.address, Complex.built_date).where(
-            Complex.sigungu_code == sgg_cd
+    if rows_cache is not None and sgg_cd in rows_cache:
+        rows = rows_cache[sgg_cd]
+    else:
+        result = await db.execute(
+            select(Complex.kapt_code, Complex.name, Complex.address, Complex.built_date).where(
+                Complex.sigungu_code == sgg_cd
+            )
         )
-    )
-    rows = result.all()
+        rows = result.all()
+        if rows_cache is not None:
+            rows_cache[sgg_cd] = rows
 
     if umd_nm and jibun:
         target_addr = (umd_nm, jibun)

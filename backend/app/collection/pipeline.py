@@ -159,9 +159,16 @@ async def _rematch_call(db: AsyncSession, *, params: dict, method: str) -> Colle
     ).all()
 
     parsed_items: list[dict] = []
+    complex_rows_cache: dict = {}
     for apt_nm, umd_nm, jibun, build_year, row_count in combos:
         kapt_code = await match_complex_id(
-            db, sgg_cd=sgg_cd, apt_nm=apt_nm, umd_nm=umd_nm or None, jibun=jibun or None, build_year=build_year
+            db,
+            sgg_cd=sgg_cd,
+            apt_nm=apt_nm,
+            umd_nm=umd_nm or None,
+            jibun=jibun or None,
+            build_year=build_year,
+            rows_cache=complex_rows_cache,
         )
         if kapt_code is None:
             continue
@@ -507,7 +514,7 @@ async def _call(db: AsyncSession, *, kind: str, params: dict, method: str = "수
 _APARTMENT_FIELDS = ("apt_nm", "umd_nm", "jibun", "build_year", "apt_seq")
 
 
-async def _resolve_apartment(db: AsyncSession, item: dict, cache: dict) -> int:
+async def _resolve_apartment(db: AsyncSession, item: dict, cache: dict, complex_rows_cache: dict) -> int:
     """거래 한 건이 속한 건물(apartments) id를 돌려준다. 없으면 만든다.
     전월세는 apt_seq(공식 건물 고유코드)가 있으면 그걸로, 없으면 (시군구, 법정동, 지번, 건물명)으로 식별한다
     (매매는 apt_seq가 없어 항상 후자). 같은 apply 안에서는 건물당 한 번만 조회/매칭한다."""
@@ -527,6 +534,7 @@ async def _resolve_apartment(db: AsyncSession, item: dict, cache: dict) -> int:
         umd_nm=item.get("umd_nm"),
         jibun=item.get("jibun"),
         build_year=item.get("build_year"),
+        rows_cache=complex_rows_cache,
     )
     if apt_seq:
         stmt = select(Apartment).where(Apartment.apt_seq == apt_seq)
@@ -580,9 +588,10 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
         model = SaleTransaction if job.kind == "sale" else RentTransaction
         constraint = "sale_transactions_pkey" if job.kind == "sale" else "rent_transactions_pkey"
         apartment_cache: dict = {}
+        complex_rows_cache: dict = {}
         rows = []
         for item in items:
-            apartment_id = await _resolve_apartment(db, item, apartment_cache)
+            apartment_id = await _resolve_apartment(db, item, apartment_cache, complex_rows_cache)
             row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
             row.update(apartment_id=apartment_id)
             rows.append(row)
