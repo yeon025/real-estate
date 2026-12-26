@@ -307,3 +307,42 @@ async def test_complex_list_service_error_envelope_is_not_reported_as_empty_regi
     assert job.error_title == "공식 API 오류 응답"
     assert "HTTP 에러" in job.error_detail and "returnReasonCode=04" in job.error_detail
     assert "등록된 단지가 없습니다" not in job.error_detail
+
+
+async def test_complex_list_apply_batches_inserts_and_dedupes_repeated_kapt_code(db_session, monkeypatch):
+    """단지 목록 적용은 단지 하나당 INSERT를 따로 하지 않고 여러 건을 한 INSERT로 묶는다.
+    같은 kapt_code가 페이지 중복 등으로 두 번 오면 ON CONFLICT DO UPDATE가 같은 키를 두 번
+    건드려 에러가 나므로, 먼저 중복을 접어야 한다(나중 값이 이김)."""
+    from app.db.models import Complex
+
+    await make_complex(db_session, kapt_code="A1", name="옛이름", sigungu_code="11680")
+
+    items_json = {
+        "response": {
+            "body": {
+                "totalCount": 3,
+                "items": [
+                    {"kaptCode": "A1", "kaptName": "새이름", "bjdCode": "1168010100"},
+                    {"kaptCode": "A2", "kaptName": "둔촌주공", "bjdCode": "1168010200"},
+                    {"kaptCode": "A1", "kaptName": "최종이름", "bjdCode": "1168010100"},
+                ],
+            }
+        }
+    }
+
+    async def _fake(sigungu_code, page_no=1, num_of_rows=100):
+        return {"ok": True, "status_code": 200, "content_type": "application/json", "json": items_json, "raw": "{}"}
+
+    monkeypatch.setattr(complex_service, "get_apartment_complexes", _fake)
+
+    job = await pipeline.call(db_session, kind="complex_list", params={"sigungu_code": "11680"})
+    applied = await pipeline.apply(db_session, job_id=job.id)
+
+    assert applied.state == "success"
+    assert applied.added_count == 1  # A2만 신규
+    assert applied.updated_count == 1  # A1은 (중복 제거 후) 한 번만 업데이트로 집계
+
+    a1 = (await db_session.execute(select(Complex).where(Complex.kapt_code == "A1"))).scalar_one()
+    assert a1.name == "최종이름"  # 중복 중 나중 값이 이김
+    a2 = (await db_session.execute(select(Complex).where(Complex.kapt_code == "A2"))).scalar_one()
+    assert a2.name == "둔촌주공"

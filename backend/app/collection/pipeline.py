@@ -708,21 +708,32 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
                 updated += item.get("row_count", 0)  # 새로 연결된 '거래 행' 수 (미리보기 건수와 같은 기준)
 
     elif job.kind == "complex_list":
-        for item in items:
+        # 단지 하나당 INSERT를 따로 실행하면 왕복이 단지 수만큼 쌓이므로(실측: Cloud Run↔DB 왕복
+        # 1회 ~66ms, 133건에 11초), 거래 INSERT와 동일하게 여러 건을 한 INSERT로 묶는다.
+        # 같은 단지가 페이지 중복 등으로 두 번 오면 한 INSERT 안에서 같은 충돌 키를 두 번 건드리게 돼
+        # "ON CONFLICT DO UPDATE command cannot affect row a second time" 에러가 나므로, 먼저
+        # kapt_code로 중복을 접는다(나중 것이 이김 - 건별로 순서대로 덮어쓰던 기존 동작과 동일).
+        deduped_rows = list({item["kapt_code"]: item for item in items}.values())
+        CHUNK_SIZE = 500
+        collected_at = datetime.now(timezone.utc)
+        for i in range(0, len(deduped_rows), CHUNK_SIZE):
+            chunk = deduped_rows[i : i + CHUNK_SIZE]
+            stmt = pg_insert(Complex).values([{**item, "collected_at": collected_at} for item in chunk])
             result = await db.execute(
-                pg_insert(Complex)
-                .values(**item, collected_at=datetime.now(timezone.utc))
-                .on_conflict_do_update(
+                stmt.on_conflict_do_update(
                     index_elements=[Complex.kapt_code],
-                    set_={"name": item["name"], "bjd_code": item.get("bjd_code"), "sigungu_code": item.get("sigungu_code")},
-                )
-                .returning(Complex.kapt_code, (column("xmax") == 0))
+                    set_={
+                        "name": stmt.excluded.name,
+                        "bjd_code": stmt.excluded.bjd_code,
+                        "sigungu_code": stmt.excluded.sigungu_code,
+                    },
+                ).returning(Complex.kapt_code, (column("xmax") == 0))
             )
-            _pk, was_insert = result.first()
-            if was_insert:
-                inserted += 1
-            else:
-                updated += 1
+            for _pk, was_insert in result.all():
+                if was_insert:
+                    inserted += 1
+                else:
+                    updated += 1
 
     else:  # complex_info
         for item in items:
