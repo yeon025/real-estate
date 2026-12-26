@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import Date, Integer, cast, func, select
+from sqlalchemy import Date, Integer, cast, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
@@ -473,6 +473,17 @@ async def get_guests_summary(db: AsyncSession = Depends(get_db)) -> dict:
         # 해시 전체(64자)는 의미가 없어 앞 10자만 - "같은 출처가 반복되는지" 구분용이지, 신원 확인용이 아니다.
         "topIpHashes": [{"ipHashPrefix": h[:10], "count": c} for h, c in top_rows],
     }
+
+
+# ---------- TEMP: DB 왕복 지연 진단용 (확인 후 제거 예정) ----------
+@router.get("/debug/db-latency")
+async def debug_db_latency(db: AsyncSession = Depends(get_db)) -> dict:
+    samples = []
+    for _ in range(10):
+        start = time.perf_counter()
+        await db.execute(text("SELECT 1"))
+        samples.append(round((time.perf_counter() - start) * 1000, 2))
+    return {"samplesMs": samples}
 
 
 # ---------- 관리자 프로필 ----------
