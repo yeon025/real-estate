@@ -10,7 +10,7 @@ import json
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import column, func, select, update
+from sqlalchemy import column, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -514,46 +514,69 @@ async def _call(db: AsyncSession, *, kind: str, params: dict, method: str = "수
 _APARTMENT_FIELDS = ("apt_nm", "umd_nm", "jibun", "build_year", "apt_seq")
 
 
-async def _resolve_apartment(db: AsyncSession, item: dict, cache: dict, complex_rows_cache: dict) -> int:
+def _apartment_cache_key(item: dict) -> tuple:
+    apt_seq = item.get("apt_seq") or ""
+    if apt_seq:
+        return (apt_seq,)
+    return ("", item["sgg_cd"], item.get("umd_nm") or "", item.get("jibun") or "", item["apt_nm"])
+
+
+async def _prefetch_apartments(db: AsyncSession, items: list[dict]) -> dict:
+    """apply() 시작 시 이 작업에 등장하는 건물들을 한 번에 조회해둔다. 건물마다 SELECT를 하나씩 날리면
+    왕복(round trip) 지연이 건물 수만큼 쌓여 느려지므로(예: 133건에 11초), apt_seq가 있는 건물과
+    없는 건물을 각각 한 번의 IN 쿼리로 묶어서 가져온다."""
+    prefetch: dict = {}
+    apt_seqs = {item.get("apt_seq") for item in items if item.get("apt_seq")}
+    addr_keys = [
+        (item["sgg_cd"], item.get("umd_nm") or "", item.get("jibun") or "", item["apt_nm"])
+        for item in items
+        if not item.get("apt_seq")
+    ]
+    if apt_seqs:
+        rows = (await db.execute(select(Apartment).where(Apartment.apt_seq.in_(apt_seqs)))).scalars().all()
+        for row in rows:
+            prefetch[(row.apt_seq,)] = row
+    if addr_keys:
+        rows = (
+            await db.execute(
+                select(Apartment).where(
+                    Apartment.apt_seq == "",
+                    tuple_(Apartment.sgg_cd, Apartment.umd_nm, Apartment.jibun, Apartment.apt_nm).in_(addr_keys),
+                )
+            )
+        ).scalars().all()
+        for row in rows:
+            prefetch[("", row.sgg_cd, row.umd_nm, row.jibun, row.apt_nm)] = row
+    return prefetch
+
+
+async def _resolve_apartment(
+    db: AsyncSession, item: dict, cache: dict, complex_rows_cache: dict, prefetch: dict
+) -> int:
     """거래 한 건이 속한 건물(apartments) id를 돌려준다. 없으면 만든다.
     전월세는 apt_seq(공식 건물 고유코드)가 있으면 그걸로, 없으면 (시군구, 법정동, 지번, 건물명)으로 식별한다
     (매매는 apt_seq가 없어 항상 후자). 같은 apply 안에서는 건물당 한 번만 조회/매칭한다."""
-    apt_seq = item.get("apt_seq") or ""
-    sgg_cd = item["sgg_cd"]
-    umd_nm = item.get("umd_nm") or ""
-    jibun = item.get("jibun") or ""
-    apt_nm = item["apt_nm"]
-    cache_key = (apt_seq,) if apt_seq else ("", sgg_cd, umd_nm, jibun, apt_nm)
+    cache_key = _apartment_cache_key(item)
     if cache_key in cache:
         return cache[cache_key]
 
     complex_id = await match_complex_id(
         db,
-        sgg_cd=sgg_cd,
-        apt_nm=apt_nm,
+        sgg_cd=item["sgg_cd"],
+        apt_nm=item["apt_nm"],
         umd_nm=item.get("umd_nm"),
         jibun=item.get("jibun"),
         build_year=item.get("build_year"),
         rows_cache=complex_rows_cache,
     )
-    if apt_seq:
-        stmt = select(Apartment).where(Apartment.apt_seq == apt_seq)
-    else:
-        stmt = select(Apartment).where(
-            Apartment.apt_seq == "",
-            Apartment.sgg_cd == sgg_cd,
-            Apartment.umd_nm == umd_nm,
-            Apartment.jibun == jibun,
-            Apartment.apt_nm == apt_nm,
-        )
-    apartment = (await db.execute(stmt)).scalar_one_or_none()
+    apartment = prefetch.get(cache_key)
     if apartment is None:
         apartment = Apartment(
-            apt_seq=apt_seq,
-            sgg_cd=sgg_cd,
-            umd_nm=umd_nm,
-            jibun=jibun,
-            apt_nm=apt_nm,
+            apt_seq=item.get("apt_seq") or "",
+            sgg_cd=item["sgg_cd"],
+            umd_nm=item.get("umd_nm") or "",
+            jibun=item.get("jibun") or "",
+            apt_nm=item["apt_nm"],
             build_year=item.get("build_year"),
             complex_id=complex_id,
         )
@@ -589,9 +612,10 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
         constraint = "sale_transactions_pkey" if job.kind == "sale" else "rent_transactions_pkey"
         apartment_cache: dict = {}
         complex_rows_cache: dict = {}
+        apartment_prefetch = await _prefetch_apartments(db, items)
         rows = []
         for item in items:
-            apartment_id = await _resolve_apartment(db, item, apartment_cache, complex_rows_cache)
+            apartment_id = await _resolve_apartment(db, item, apartment_cache, complex_rows_cache, apartment_prefetch)
             row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
             row.update(apartment_id=apartment_id)
             rows.append(row)
