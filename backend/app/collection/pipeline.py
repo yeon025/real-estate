@@ -10,7 +10,7 @@ import json
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import column, func, select, tuple_, update
+from sqlalchemy import column, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -522,8 +522,7 @@ def _apartment_cache_key(item: dict) -> tuple:
 
 
 async def _prefetch_apartments(db: AsyncSession, items: list[dict]) -> dict:
-    """apply() 시작 시 이 작업에 등장하는 건물들을 한 번에 조회해둔다. 건물마다 SELECT를 하나씩 날리면
-    왕복(round trip) 지연이 건물 수만큼 쌓여 느려지므로(예: 133건에 11초), apt_seq가 있는 건물과
+    """이 작업에 등장하는, 이미 DB에 있는 건물들을 한 번에 조회해둔다. apt_seq가 있는 건물과
     없는 건물을 각각 한 번의 IN 쿼리로 묶어서 가져온다."""
     prefetch: dict = {}
     apt_seqs = {item.get("apt_seq") for item in items if item.get("apt_seq")}
@@ -550,46 +549,103 @@ async def _prefetch_apartments(db: AsyncSession, items: list[dict]) -> dict:
     return prefetch
 
 
-async def _resolve_apartment(
-    db: AsyncSession, item: dict, cache: dict, complex_rows_cache: dict, prefetch: dict
-) -> int:
-    """거래 한 건이 속한 건물(apartments) id를 돌려준다. 없으면 만든다.
-    전월세는 apt_seq(공식 건물 고유코드)가 있으면 그걸로, 없으면 (시군구, 법정동, 지번, 건물명)으로 식별한다
-    (매매는 apt_seq가 없어 항상 후자). 같은 apply 안에서는 건물당 한 번만 조회/매칭한다."""
-    cache_key = _apartment_cache_key(item)
-    if cache_key in cache:
-        return cache[cache_key]
-
-    complex_id = await match_complex_id(
-        db,
-        sgg_cd=item["sgg_cd"],
-        apt_nm=item["apt_nm"],
-        umd_nm=item.get("umd_nm"),
-        jibun=item.get("jibun"),
-        build_year=item.get("build_year"),
-        rows_cache=complex_rows_cache,
-    )
-    apartment = prefetch.get(cache_key)
-    if apartment is None:
-        apartment = Apartment(
-            apt_seq=item.get("apt_seq") or "",
-            sgg_cd=item["sgg_cd"],
-            umd_nm=item.get("umd_nm") or "",
-            jibun=item.get("jibun") or "",
-            apt_nm=item["apt_nm"],
-            build_year=item.get("build_year"),
-            complex_id=complex_id,
+async def _bulk_insert_new_apartments(db: AsyncSession, to_create: list[tuple]) -> dict:
+    """prefetch에 없던(신규) 건물들을 apt_seq 유무로 나눠 각각 한 번의 INSERT로 묶어 넣는다.
+    건물 하나당 INSERT+flush를 따로 하면 왕복이 건물 수만큼 쌓이므로(실측: Cloud Run↔DB 왕복
+    1회 ~66ms, 133건에 11초), 신규 건물도 거래처럼 배치로 넣는다."""
+    created: dict = {}
+    seq_values = [
+        {
+            "apt_seq": key[0],
+            "sgg_cd": item["sgg_cd"],
+            "umd_nm": item.get("umd_nm") or "",
+            "jibun": item.get("jibun") or "",
+            "apt_nm": item["apt_nm"],
+            "build_year": item.get("build_year"),
+            "complex_id": complex_id,
+        }
+        for key, item, complex_id in to_create
+        if key[0]
+    ]
+    addr_values = [
+        {
+            "apt_seq": "",
+            "sgg_cd": item["sgg_cd"],
+            "umd_nm": item.get("umd_nm") or "",
+            "jibun": item.get("jibun") or "",
+            "apt_nm": item["apt_nm"],
+            "build_year": item.get("build_year"),
+            "complex_id": complex_id,
+        }
+        for key, item, complex_id in to_create
+        if not key[0]
+    ]
+    if seq_values:
+        result = await db.execute(
+            pg_insert(Apartment)
+            .values(seq_values)
+            .on_conflict_do_nothing(index_elements=[Apartment.apt_seq], index_where=text("apt_seq <> ''"))
+            .returning(Apartment.id, Apartment.apt_seq)
         )
-        db.add(apartment)
-        await db.flush()
-    else:
-        # 새로 연결할 수 있게 된 경우에만 갱신한다 - 이미 연결된 건물을 이름 표기가 달라졌다는 이유로 끊지 않는다.
-        if complex_id is not None and apartment.complex_id != complex_id:
-            apartment.complex_id = complex_id
-        if apartment.build_year is None and item.get("build_year") is not None:
-            apartment.build_year = item["build_year"]
-    cache[cache_key] = apartment.id
-    return apartment.id
+        for aid, apt_seq in result.all():
+            created[(apt_seq,)] = aid
+    if addr_values:
+        result = await db.execute(
+            pg_insert(Apartment)
+            .values(addr_values)
+            .on_conflict_do_nothing(
+                index_elements=[Apartment.sgg_cd, Apartment.umd_nm, Apartment.jibun, Apartment.apt_nm],
+                index_where=text("apt_seq = ''"),
+            )
+            .returning(Apartment.id, Apartment.sgg_cd, Apartment.umd_nm, Apartment.jibun, Apartment.apt_nm)
+        )
+        for aid, sgg_cd, umd_nm, jibun, apt_nm in result.all():
+            created[("", sgg_cd, umd_nm, jibun, apt_nm)] = aid
+    return created
+
+
+async def _resolve_apartments(db: AsyncSession, items: list[dict], complex_rows_cache: dict) -> dict:
+    """items 전체가 속한 건물(apartments)의 id를 한 번에 구해 cache_key -> id dict로 돌려준다.
+    전월세는 apt_seq(공식 건물 고유코드)가 있으면 그걸로, 없으면 (시군구, 법정동, 지번, 건물명)으로 식별한다
+    (매매는 apt_seq가 없어 항상 후자). 건물 하나당 조회/생성을 따로 하면 왕복이 건물 수만큼 쌓이므로,
+    존재 확인(prefetch)과 신규 생성을 각각 배치 쿼리 한 번으로 처리한다."""
+    unique_items: dict[tuple, dict] = {}
+    for item in items:
+        unique_items.setdefault(_apartment_cache_key(item), item)
+
+    prefetch = await _prefetch_apartments(db, items)
+
+    cache: dict = {}
+    to_create: list[tuple] = []
+    for key, item in unique_items.items():
+        complex_id = await match_complex_id(
+            db,
+            sgg_cd=item["sgg_cd"],
+            apt_nm=item["apt_nm"],
+            umd_nm=item.get("umd_nm"),
+            jibun=item.get("jibun"),
+            build_year=item.get("build_year"),
+            rows_cache=complex_rows_cache,
+        )
+        apartment = prefetch.get(key)
+        if apartment is None:
+            to_create.append((key, item, complex_id))
+        else:
+            # 새로 연결할 수 있게 된 경우에만 갱신한다 - 이미 연결된 건물을 이름 표기가 달라졌다는 이유로 끊지 않는다.
+            if complex_id is not None and apartment.complex_id != complex_id:
+                apartment.complex_id = complex_id
+            if apartment.build_year is None and item.get("build_year") is not None:
+                apartment.build_year = item["build_year"]
+            cache[key] = apartment.id
+
+    if to_create:
+        cache.update(await _bulk_insert_new_apartments(db, to_create))
+        # 동시에 다른 작업이 같은 건물을 먼저 만들었을 때만 해당 - on_conflict_do_nothing이라 RETURNING에 안 걸림.
+        missing = [(key, item) for key, item, _ in to_create if key not in cache]
+        if missing:
+            cache.update(await _prefetch_apartments(db, [item for _key, item in missing]))
+
+    return cache
 
 
 async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
@@ -610,14 +666,12 @@ async def apply(db: AsyncSession, *, job_id: int) -> CollectionJob:
     if job.kind in ("sale", "rent"):
         model = SaleTransaction if job.kind == "sale" else RentTransaction
         constraint = "sale_transactions_pkey" if job.kind == "sale" else "rent_transactions_pkey"
-        apartment_cache: dict = {}
         complex_rows_cache: dict = {}
-        apartment_prefetch = await _prefetch_apartments(db, items)
+        apartment_cache = await _resolve_apartments(db, items, complex_rows_cache)
         rows = []
         for item in items:
-            apartment_id = await _resolve_apartment(db, item, apartment_cache, complex_rows_cache, apartment_prefetch)
             row = {k: v for k, v in item.items() if k not in _APARTMENT_FIELDS}
-            row.update(apartment_id=apartment_id)
+            row.update(apartment_id=apartment_cache[_apartment_cache_key(item)])
             rows.append(row)
 
         # 행 하나당 INSERT를 한 번씩 실행하면 네트워크 왕복이 건수만큼 쌓여 느려지므로,
