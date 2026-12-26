@@ -503,3 +503,40 @@ pytest -m real_api     # 실제 외부 API까지
 
 - `apartment_info_service.py`의 두 오퍼레이션 경로(`getAphusBassInfoV5`, `getAphusDtlInfoV5`)와 `complex_service.py`의 `getSigunguAptList4`는 실제 호출로 데이터가 정상 반환되는 것까지 확인했지만, 공식 명세 문서 자체를 찾아 대조하지는 못했다. 다른 시/도/법정동/도로명 단위 조회 오퍼레이션(`AptListService4`의 나머지 기능)은 구현하지 않았다.
 - `getApartHousingPriceAttr`의 `dongNm`/`hoNm`/`stdrYear`/`domain`은 브이월드 공식 샘플 코드로 필요성은 확인했지만, 각 파라미터의 형식 제약(글자 수, 허용 문자 등)까지는 공식 문서로 확인하지 못했다.
+
+---
+
+## 10. `collect/apply` 응답 지연(11초) 조사 및 수정 (2026-12-26)
+
+### 10.1 증상
+
+관리자 "데이터 수집" 화면에서 수집한 내용을 "반영(apply)"할 때, Cloud Run 운영 환경에서 건수에 비례해 몇 초~11초대까지 걸림(로컬 Docker 환경에서는 재현되지 않음 — 같은 네트워크 안이라 왕복 지연이 거의 없어서 애초에 안 보이는 문제였다).
+
+### 10.2 처음 의심했다가 기각한 가설: DB가 느리다 / 운영 DB(DataScale)를 바꿔야 한다
+
+- Cloud Run(`asia-northeast3`, 서울) → 운영 DB(DataScale, 서울 리전이라고 알려짐)의 `SELECT 1` 왕복을 실측: **~66ms/회** (제 로컬 PC에서 같은 DB로 재면 ~2.8ms — 즉 "DB 자체가 느린 것"이 아니라 Cloud Run↔DataScale 사이 네트워크 경로 문제로 보임).
+- 대안으로 Prisma Postgres(임시 테스트 DB, 계정 가입 없이 `npx create-db@latest`로 생성)의 도쿄 리전을 로컬에서 재보니 ~43~60ms/회였으나, **Prisma Postgres는 서울 리전을 제공하지 않는다**(가장 가까운 게 도쿄/싱가포르). Cloud Run 기준으로 실측하지 않은 채 DB를 옮기면 오히려 더 느려질 수 있어 **보류**.
+- 결론: DB 왕복 1회 자체는 66ms 정도로 "느리지만 치명적이진 않은" 수준이었고, 진짜 문제는 **같은 job 안에서 이 왕복을 건수만큼 반복**하고 있었던 코드 쪽이었다. DB 교체는 하지 않았다.
+
+### 10.3 진짜 원인: `app/collection/pipeline.py`의 `apply()`가 행(row)마다 DB 왕복을 하나씩 내고 있었음
+
+두 군데에 같은 패턴의 버그가 각각 있었다.
+
+1. **`sale`/`rent` 적용**: 거래가 속한 건물(`apartments`)을 찾거나 새로 만드는 `_resolve_apartment()`가 건물 하나당 `SELECT` 1번(+신규면 `INSERT`/`flush` 1번 추가)을 실행 — 건물 수만큼 왕복이 쌓임.
+2. **`complex_list` 적용**: 단지(`complexes`) upsert가 단지 하나당 `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`을 따로 실행 — 단지 수만큼 왕복이 쌓임. (실제로 11초가 걸렸던 job은 이쪽이었다 — 처음엔 거래 건수 133건으로 착각하고 1번 코드부터 고쳤는데, 로그를 다시 보니 `complex_list`였다.)
+
+### 10.4 수정
+
+- 기존 건물/단지는 **IN 조건 배치 조회**로 한 번에 prefetch(`apt_seq` 유무로 두 그룹을 나눠 각 1쿼리).
+- 신규 건물/단지는 거래 INSERT와 동일하게 **`pg_insert(...).values(청크).on_conflict_do_nothing/do_update(...).returning(...)`**으로 청크(500건)당 1쿼리로 배치 처리.
+- `complex_list`는 같은 `kapt_code`가 페이지 중복 등으로 한 배치 안에 두 번 들어오면 `ON CONFLICT DO UPDATE`가 "같은 행을 두 번 건드림" 에러를 내므로, 배치로 묶기 전에 `kapt_code` 기준으로 먼저 중복을 접는다(나중 값이 이김).
+- 커밋: `ab96804`(건물 기존 조회 배치화), `83ed8e4`(건물 신규 생성 배치화), `d0cd21e`(`complex_list` 배치화 — 실제 원인).
+
+### 10.5 검증 결과
+
+같은 지역으로 `complex_list` 수집 → 적용을 Cloud Run 운영 환경에서 재실행: **11266ms → 1249ms**.
+
+### 10.6 남은 일
+
+- `complex_info`(단지 상세) 적용도 건당 `db.get()` 조회를 쓰는 동일 패턴이지만, 보통 한 번에 1건만 수집해서 지금까지 드러나지 않았다 — 아직 배치화하지 않음.
+- 조사용으로 `app/routers/admin.py`에 임시로 추가한 `GET /api/admin/debug/db-latency`(DB 왕복 10회 측정) 엔드포인트가 아직 운영에 남아있다 — 정리 예정.

@@ -111,3 +111,7 @@ def invalid_kind(message: str) -> HTTPException:
 
 def apply_failed(message: str) -> HTTPException:
     return _error(status.HTTP_409_CONFLICT, "APPLY_FAILED", message)
+
+
+def cleanup_blocked(message: str) -> HTTPException:
+    return _error(status.HTTP_400_BAD_REQUEST, "CLEANUP_BLOCKED", message)

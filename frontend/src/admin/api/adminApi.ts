@@ -121,6 +121,7 @@ export interface CoverageDataset {
   rangeTo?: string
   lastCollectedAt: string | null
   unmatchedCount?: number
+  missingInfoCount?: number
   lastJob?: { state: JobState; requestedAt: string }
 }
 
@@ -181,6 +182,27 @@ export function getUsers(params: { q?: string; role?: string; size?: number } = 
   if (params.role) qs.set('role', params.role)
   qs.set('size', String(params.size ?? 100))
   return apiFetch<{ items: AdminUserRow[] }>(`/api/admin/users?${qs.toString()}`)
+}
+
+export interface CleanupPreview {
+  apartmentCount: number
+  saleCount: number
+  rentCount: number
+}
+
+export function getCleanupPreview(sggCd: string) {
+  return apiFetch<CleanupPreview>(`/api/admin/cleanup/${encodeURIComponent(sggCd)}/preview`, { method: 'POST' })
+}
+
+export interface CleanupConfirmResponse {
+  jobId: number
+  state: string
+  deletedApartmentCount: number
+  deletedTransactionCount: number
+}
+
+export function confirmCleanup(sggCd: string) {
+  return apiFetch<CleanupConfirmResponse>(`/api/admin/cleanup/${encodeURIComponent(sggCd)}/confirm`, { method: 'POST' })
 }
 
 export interface GuestsSummary {

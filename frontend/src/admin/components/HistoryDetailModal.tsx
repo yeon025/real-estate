@@ -117,7 +117,9 @@ export function HistoryDetailModal({
                     ? `단지 등록 ${formatCount(job.addedCount)} · 정보 반영 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`
                     : job.kind === "rematch"
                       ? `재매칭 ${formatCount(job.updatedCount)}건`
-                      : `신규 저장 ${formatCount(job.addedCount)} · 중복 확인 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`}
+                      : job.kind === "cleanup"
+                        ? `삭제된 거래 ${formatCount(job.addedCount)} · 삭제된 건물 ${formatCount(job.updatedCount)}`
+                        : `신규 저장 ${formatCount(job.addedCount)} · 중복 확인 ${formatCount(job.updatedCount)} · 실패 ${formatCount(job.failedCount)}`}
                 </strong>
               </div>
             </div>

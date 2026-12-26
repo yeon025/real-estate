@@ -28,7 +28,7 @@
 | `/ai-analysis`     | 자연어 질문 기반 AI 분석. 게스트도 호출 가능하나 IP당 빈도 제한      | `POST /api/analysis`                                                                                                                                                                             |
 | `/admin`           | `/admin/dashboard`로 리다이렉트                                      | -                                                                                                                                                                                                |
 | `/admin/dashboard` | 관리자 대시보드 (수집 현황 요약)                                     | `GET /api/admin/datasets`, `GET /api/admin/external-apis`, `GET /api/admin/jobs`                                                                                                                 |
-| `/admin/status`    | 데이터 현황 (서울 구별 지도/표, 구 상세 월별 저장 현황)             | `GET /api/admin/coverage/summary`, `GET /api/admin/coverage/{sgg_cd}/months`, `GET /api/admin/jobs` (구 상세의 최근 작업)       |
+| `/admin/status`    | 데이터 현황 (서울 구별 지도/표, 구 상세 월별 저장 현황)             | `GET /api/admin/coverage/summary`, `GET /api/admin/coverage/{sgg_cd}/months`, `POST /api/admin/cleanup/{sgg_cd}/preview`, `POST /api/admin/cleanup/{sgg_cd}/confirm` |
 | `/admin/collect`   | 데이터 수집 실행 UI (call → apply 흐름)                              | `POST /api/admin/collect/{kind}/call`, `POST /api/admin/collect/apply`                                                                                                                           |
 | `/admin/history`   | 수집 이력 조회/재시도                                                | `GET /api/admin/jobs`, `GET /api/admin/jobs/{job_id}`, `POST /api/admin/collect/{kind}/call` (재시도)                            |
 | `/admin/api`       | 외부 API 연결 상태/테스트                                            | `GET /api/admin/external-apis`, `POST /api/admin/external-apis/{kind}/test`                                                                                                                      |
@@ -510,7 +510,10 @@ Response `200`
         "lastJob": { "state": "success", "requestedAt": "..." }
       },
       "rent": { "...": "sale과 같은 형태" },
-      "complex": { "storedCount": 80, "lastCollectedAt": "...", "lastJob": { "state": "failed", "requestedAt": "..." } }
+      "complex": {
+        "storedCount": 80, "missingInfoCount": 15,
+        "lastCollectedAt": "...", "lastJob": { "state": "failed", "requestedAt": "..." }
+      }
     }
   ]
 }
@@ -519,6 +522,7 @@ Response `200`
 - 데이터도 수집 시도도 없는 종류는 키 자체가 없다. 시도만 있고 저장된 데이터가 없으면 `storedCount: 0`과 `lastJob`만 있다.
 - `toYm`: 이번 달.
 - `unmatchedCount`: 단지와 연결되지 않은 거래 수. `lastJob`은 종류별(sale/rent/complex_list) 가장 최근 시도.
+- `missingInfoCount`(`complex`에만 있음): 단지목록(`complex_list`)만 수집되고 단지 기본정보(`complex_info`)는 아직 수집 안 된 단지 수. `GET /api/complexes/search?missing_info=true`와 같은 기준.
 
 ### `GET /api/admin/coverage/{sgg_cd}/months`
 
@@ -621,6 +625,41 @@ Response `200`
   "addedCount": 47,
   "updatedCount": 3,
   "failedCount": 0
+}
+```
+
+---
+
+### `POST /api/admin/cleanup/{sgg_cd}/preview`
+
+그 구에서 단지에 매칭되지 않은 건물·거래가 몇 건인지만 센다. **DB는 변경하지 않음.**
+그 구의 단지 목록(`complex_list`)을 한 번도 수집한 적이 없으면 `400 CLEANUP_BLOCKED`.
+
+Response `200`
+
+```json
+{
+  "apartmentCount": 12,
+  "saleCount": 34,
+  "rentCount": 9
+}
+```
+
+---
+
+### `POST /api/admin/cleanup/{sgg_cd}/confirm`
+
+`preview`와 같은 조건으로 실제 삭제. 매칭 안 된 거래와, 그 거래만 참조하던 건물을 같이 지운다.
+**되돌릴 수 없음.** 안전장치는 `preview`와 동일(단지 목록 미수집 구는 `400 CLEANUP_BLOCKED`).
+
+Response `200`
+
+```json
+{
+  "jobId": 77,
+  "state": "success",
+  "deletedApartmentCount": 12,
+  "deletedTransactionCount": 43
 }
 ```
 

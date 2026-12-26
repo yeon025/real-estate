@@ -76,6 +76,14 @@ const PATHS: Record<string, React.ReactNode> = {
   close: <path d="m6 6 12 12M18 6 6 18" />,
   play: <path d="m8 5 11 7-11 7V5Z" />,
   code: <path d="m8 9-3 3 3 3M16 9l3 3-3 3M14 5l-4 14" />,
+  trash: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+      <path d="m6 7 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
+      <path d="M10 11v6M14 11v6" />
+    </>
+  ),
 }
 
 export function AdminIcon({ name, size = 20, className }: { name: keyof typeof PATHS; size?: number; className?: string }) {

@@ -3,19 +3,27 @@ import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { AdminPanel, AdminPanelHead } from './AdminPanel'
 import { AdminIcon } from './AdminIcon'
-import { StateBadge } from './StateBadge'
-import { getCoverageMonths, getJobs, type CoverageDistrict, type CoverageMonth } from '../api/adminApi'
-import { formatDateTime } from '../format'
+import { CleanupConfirmModal } from './CleanupConfirmModal'
+import {
+  confirmCleanup,
+  getCleanupPreview,
+  getCoverageMonths,
+  type CleanupConfirmResponse,
+  type CleanupPreview,
+  type CoverageDistrict,
+  type CoverageMonth,
+} from '../api/adminApi'
+import { ApiError } from '../../api/client'
 import { formatYm, nextYm } from '../coverage'
-import { DATASET_GROUP_META, JOB_KIND_META } from '../meta'
+import { DATASET_GROUP_META } from '../meta'
 import { findDistrictLabel } from '../regionCodes'
-import type { JobSummary } from '../types'
 
 interface Props {
   code: string
   district: CoverageDistrict | undefined
   toYm: string
   onClose: () => void
+  onCleaned?: () => void
 }
 
 // 전월세 실거래 공개는 2011년부터라서 그래프도 이 달부터 그린다.
@@ -27,28 +35,63 @@ function monthRange(from: string, to: string): string[] {
   return out
 }
 
-export function CoverageDetail({ code, district, toYm, onClose }: Props) {
+export function CoverageDetail({ code, district, toYm, onClose, onCleaned }: Props) {
   const navigate = useNavigate()
   const [months, setMonths] = useState<{ sale: CoverageMonth[]; rent: CoverageMonth[] } | null>(null)
-  const [jobs, setJobs] = useState<JobSummary[]>([])
   const [error, setError] = useState(false)
+  const [cleanupPreview, setCleanupPreview] = useState<CleanupPreview | null>(null)
+  const [cleanupPreviewing, setCleanupPreviewing] = useState(false)
+  const [cleanupConfirming, setCleanupConfirming] = useState(false)
+  const [cleanupError, setCleanupError] = useState<string | null>(null)
+  const [cleanupResult, setCleanupResult] = useState<CleanupConfirmResponse | null>(null)
 
   useEffect(() => {
     let cancelled = false
     setMonths(null)
     setError(false)
+    setCleanupPreview(null)
+    setCleanupError(null)
+    setCleanupResult(null)
     getCoverageMonths(code)
       .then((res) => !cancelled && setMonths(res))
       .catch(() => !cancelled && setError(true))
-    getJobs({ sgg: code, size: 5 })
-      .then((res) => !cancelled && setJobs(res.items))
-      .catch(() => undefined)
     return () => {
       cancelled = true
     }
   }, [code])
 
   const label = findDistrictLabel(code) ?? code
+  const hasComplexList = Boolean(district?.complex && district.complex.storedCount > 0)
+  const unmatchedTotal = (district?.sale?.unmatchedCount ?? 0) + (district?.rent?.unmatchedCount ?? 0)
+  const canCleanup = hasComplexList && unmatchedTotal > 0
+
+  const openCleanupPreview = async () => {
+    setCleanupError(null)
+    setCleanupResult(null)
+    setCleanupPreviewing(true)
+    try {
+      setCleanupPreview(await getCleanupPreview(code))
+    } catch (err) {
+      setCleanupError(err instanceof ApiError ? err.message : '미리보기를 불러오지 못했습니다.')
+    } finally {
+      setCleanupPreviewing(false)
+    }
+  }
+
+  const runCleanup = async () => {
+    setCleanupConfirming(true)
+    try {
+      const res = await confirmCleanup(code)
+      setCleanupPreview(null)
+      setCleanupResult(res)
+      onCleaned?.()
+    } catch (err) {
+      setCleanupPreview(null)
+      setCleanupError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.')
+    } finally {
+      setCleanupConfirming(false)
+    }
+  }
 
   return (
     <AdminPanel>
@@ -71,29 +114,38 @@ export function CoverageDetail({ code, district, toYm, onClose }: Props) {
           </>
         )}
 
-        <div className="grid grid-cols-3 gap-2 text-[11px] text-[#8b96a7]">
+        <div className="grid grid-cols-2 gap-2.5 text-[11px] text-[#8b96a7]">
           <Stat label="등록 단지" value={district?.complex ? `${district.complex.storedCount.toLocaleString()}개` : '없음'} />
+          <Stat label="기본정보 미수집" value={district?.complex ? `${(district.complex.missingInfoCount ?? 0).toLocaleString()}개` : '-'} />
           <Stat label="매매 미연결" value={district?.sale ? `${(district.sale.unmatchedCount ?? 0).toLocaleString()}건` : '-'} />
           <Stat label="전월세 미연결" value={district?.rent ? `${(district.rent.unmatchedCount ?? 0).toLocaleString()}건` : '-'} />
         </div>
 
-        <div>
-          <span className="mb-2 block text-[10px] font-bold tracking-wide text-[#647085]">최근 작업</span>
-          {jobs.length === 0 ? (
-            <p className="text-[12px] text-text-tertiary">이 구의 수집 작업이 없습니다.</p>
-          ) : (
-            <ul className="divide-y divide-[#222a35] text-[11px]">
-              {jobs.map((j) => (
-                <li key={j.id} className="flex items-center justify-between gap-2 py-2">
-                  <span className="text-[#b4bdca]">
-                    {JOB_KIND_META[j.kind].short}
-                    {j.dealYmd ? ` ${formatYm(j.dealYmd)}` : ''}
-                  </span>
-                  <span className="text-[#6c788b]">{formatDateTime(j.requestedAt)}</span>
-                  <StateBadge state={j.state} />
-                </li>
-              ))}
-            </ul>
+        <div className="rounded border border-[#2b3542] bg-[#111720] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="block text-[11px] font-semibold text-[#b4bdca]">매칭 안 된 데이터 정리</span>
+              <span className="mt-0.5 block text-[10px] text-[#6c788b]">
+                {hasComplexList
+                  ? '단지에 연결 안 된 건물·거래를 지웁니다. 삭제하면 되돌릴 수 없습니다.'
+                  : '먼저 단지 목록을 수집해야 정리할 수 있습니다.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={!canCleanup || cleanupPreviewing}
+              onClick={() => void openCleanupPreview()}
+              className="flex h-[32px] shrink-0 items-center gap-1.5 rounded-md border border-[#63313a] px-2.5 text-[11px] text-accent-red hover:bg-[#321b22] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <AdminIcon name="trash" size={15} />
+              {cleanupPreviewing ? '확인 중...' : '정리'}
+            </button>
+          </div>
+          {cleanupError && <p className="mt-2 text-[10px] text-accent-red">{cleanupError}</p>}
+          {cleanupResult && (
+            <p className="mt-2 text-[10px] text-[#34d399]">
+              건물 {cleanupResult.deletedApartmentCount.toLocaleString()}개, 거래 {cleanupResult.deletedTransactionCount.toLocaleString()}건을 지웠습니다.
+            </p>
           )}
         </div>
 
@@ -105,15 +157,25 @@ export function CoverageDetail({ code, district, toYm, onClose }: Props) {
           <AdminIcon name="download" size={16} /> 데이터 수집으로 이동
         </button>
       </div>
+
+      {cleanupPreview && (
+        <CleanupConfirmModal
+          close={() => setCleanupPreview(null)}
+          confirm={() => void runCleanup()}
+          preview={cleanupPreview}
+          confirming={cleanupConfirming}
+          districtLabel={label}
+        />
+      )}
     </AdminPanel>
   )
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-border-3 bg-surface-3 p-2">
+    <div className="rounded border border-border-3 bg-surface-3 p-3">
       <span className="block text-[10px] text-[#616d80]">{label}</span>
-      <strong className="mt-1 block text-[12px] font-medium text-[#aeb7c4]">{value}</strong>
+      <strong className="mt-1 block text-[13px] font-medium text-[#aeb7c4]">{value}</strong>
     </div>
   )
 }

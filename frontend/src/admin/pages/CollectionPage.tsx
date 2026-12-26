@@ -22,8 +22,9 @@ import {
 import type { JobKind } from "../types";
 
 // 공시가격(official_price)은 더 이상 관리자 페이지에서 수집하지 않고 사용자 페이지에서 실시간으로
-// 조회한다(JobKind 자체는 과거 수집 이력 표시용으로 남겨두되, 새로 시작할 수 있는 종류에서는 뺀다).
-type LaunchableKind = Exclude<JobKind, "official_price">;
+// 조회한다. 정리(cleanup)는 이 페이지의 call→apply 흐름이 아니라 "데이터 현황" 화면에서 구 단위로
+// 시작한다(JobKind 자체는 과거 수집 이력 표시용으로 남겨두되, 새로 시작할 수 있는 종류에서는 뺀다).
+type LaunchableKind = Exclude<JobKind, "official_price" | "cleanup">;
 import type { ApiComplex } from "../../types";
 
 interface BatchJobSpec {

@@ -123,7 +123,10 @@ class CollectionJob(Base):
 
     __tablename__ = "collection_jobs"
     __table_args__ = (
-        CheckConstraint("kind IN ('sale','rent','complex_list','complex_info','official_price','rematch')", name="ck_job_kind"),
+        CheckConstraint(
+            "kind IN ('sale','rent','complex_list','complex_info','official_price','rematch','cleanup')",
+            name="ck_job_kind",
+        ),
         CheckConstraint("method IN ('자동','수동')", name="ck_job_method"),
         CheckConstraint("state IN ('previewed','applying','success','failed','warning')", name="ck_job_state"),
     )

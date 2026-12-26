@@ -253,6 +253,12 @@ async def test_coverage_summary_and_months(client, db_session):
             requested_at=datetime.now(timezone.utc),
         )
     )
+    db_session.add_all(
+        [
+            Complex(kapt_code=f"{code}-INFO_OK", name="정보있음", sigungu_code=code, raw_basic={"kaptCode": "x"}),
+            Complex(kapt_code=f"{code}-INFO_NO", name="정보없음", sigungu_code=code),
+        ]
+    )
     await db_session.commit()
 
     res = await client.get("/api/admin/coverage/summary", headers=headers)
@@ -265,6 +271,8 @@ async def test_coverage_summary_and_months(client, db_session):
     assert d["sale"]["unmatchedCount"] == 3
     assert d["sale"]["lastJob"]["state"] == "failed"
     assert d["rent"]["storedCount"] == 1
+    assert d["complex"]["storedCount"] == 2
+    assert d["complex"]["missingInfoCount"] == 1  # raw_basic이 없는(단지 기본정보 미수집) 단지만
 
     months = (await client.get(f"/api/admin/coverage/{code}/months", headers=headers)).json()
     assert [(m["ym"], m["count"]) for m in months["sale"]] == [("202501", 2), ("202503", 1)]

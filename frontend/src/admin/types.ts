@@ -1,4 +1,4 @@
-export type JobKind = 'sale' | 'rent' | 'complex_list' | 'complex_info' | 'official_price' | 'rematch'
+export type JobKind = 'sale' | 'rent' | 'complex_list' | 'complex_info' | 'official_price' | 'rematch' | 'cleanup'
 export type DatasetGroup = 'sale' | 'rent' | 'complex'
 export type JobState = 'success' | 'failed' | 'warning' | 'previewed'
 

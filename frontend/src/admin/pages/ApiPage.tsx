@@ -6,8 +6,8 @@ import { getExternalApis, testExternalApi, type ExternalApiStat, type ExternalAp
 import { formatDateTime } from '../format'
 import type { JobKind } from '../types'
 
-// rematch(재매칭)는 외부 API 호출이 아니라 내부 작업이라 이 페이지 목록에서 뺀다.
-type ExternalApiKind = Exclude<JobKind, 'rematch'>
+// rematch(재매칭)와 cleanup(정리)는 외부 API 호출이 아니라 내부 작업이라 이 페이지 목록에서 뺀다.
+type ExternalApiKind = Exclude<JobKind, 'rematch' | 'cleanup'>
 
 const API_NAMES: Record<ExternalApiKind, string> = {
   sale: '국토교통부 아파트 매매 실거래가 API',

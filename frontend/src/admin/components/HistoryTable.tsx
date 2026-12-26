@@ -142,10 +142,18 @@ export function HistoryTable({
                       ? '단지목록에 없던 새 단지를 등록한 건수'
                       : job.kind === 'rematch'
                         ? '재매칭은 기존 거래의 단지 연결만 채우므로 항상 0건'
-                        : undefined
+                        : job.kind === 'cleanup'
+                          ? '삭제된 거래 수(매매+전월세 합) - 신규 저장이 아니라 삭제된 건수다'
+                          : undefined
                   }
                 >
-                  {job.addedCount != null ? `+${job.addedCount.toLocaleString()}` : '-'}
+                  {job.kind === 'cleanup'
+                    ? job.addedCount != null
+                      ? `-${job.addedCount.toLocaleString()}`
+                      : '-'
+                    : job.addedCount != null
+                      ? `+${job.addedCount.toLocaleString()}`
+                      : '-'}
                 </td>
                 <td
                   className="h-[48px] whitespace-nowrap border-t border-[#222a35] px-[16px] text-[#8b96a7]"
@@ -154,7 +162,9 @@ export function HistoryTable({
                       ? '단지목록에 이미 있던 단지에 주소·세대수 등 상세정보를 채우거나 갱신한 건수 (이 단지정보를 처음 조회한 경우도 포함됨)'
                       : job.kind === 'rematch'
                         ? '단지와 연결되지 않았던 기존 거래 중, 이번에 다시 매칭해 연결한 거래 건수'
-                        : undefined
+                        : job.kind === 'cleanup'
+                          ? '같이 삭제된 건물(apartments) 수'
+                          : undefined
                   }
                 >
                   {formatCount(job.updatedCount)}

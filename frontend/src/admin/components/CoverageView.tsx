@@ -143,7 +143,13 @@ export function CoverageView() {
 
         <div className="space-y-2.5">
           {selected ? (
-            <CoverageDetail code={selected} district={byCode.get(selected)} toYm={summary.toYm} onClose={() => setSelected(null)} />
+            <CoverageDetail
+              code={selected}
+              district={byCode.get(selected)}
+              toYm={summary.toYm}
+              onClose={() => setSelected(null)}
+              onCleaned={() => setRefresh((n) => n + 1)}
+            />
           ) : (
             <AdminPanel>
               <AdminPanelHead eyebrow="ATTENTION" title={`${DATASET_GROUP_META[group].label} 확인 필요`} />

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import errors
 from app.auth.deps import require_admin
-from app.collection import pipeline
+from app.collection import cleanup, pipeline
 from app.collection.pipeline import PipelineError
 from app.db.models import (
     Apartment,
@@ -156,14 +156,25 @@ async def get_coverage_summary(db: AsyncSession = Depends(get_db)) -> dict:
                 "unmatchedCount": int(unmatched or 0),
             }
 
-    for code, count, last in (
+    for code, count, last, missing_info in (
         await db.execute(
-            select(Complex.sigungu_code, func.count(), func.max(Complex.collected_at))
+            select(
+                Complex.sigungu_code,
+                func.count(),
+                func.max(Complex.collected_at),
+                # 단지목록(complex_list)만 수집되고 단지 기본정보(complex_info)는 아직 수집 안 된 단지 수.
+                # raw_basic은 기본정보 수집이 성공했을 때만 채워진다(app/routers/complexes.py의 missing_info와 동일 기준).
+                func.sum(Complex.raw_basic.is_(None).cast(Integer)),
+            )
             .where(Complex.sigungu_code.like(f"{COVERAGE_SIDO_PREFIX}%"))
             .group_by(Complex.sigungu_code)
         )
     ).all():
-        entry(code)["complex"] = {"storedCount": count, "lastCollectedAt": last}
+        entry(code)["complex"] = {
+            "storedCount": count,
+            "lastCollectedAt": last,
+            "missingInfoCount": int(missing_info or 0),
+        }
 
     # 시군구/종류별 가장 최근 수집 시도. 데이터가 없어도 '시도했지만 실패' 를 알 수 있다.
     region = pipeline.job_region_expr()
@@ -312,6 +323,30 @@ async def collect_apply(body: CollectApplyBody, db: AsyncSession = Depends(get_d
         "addedCount": job.added_count,
         "updatedCount": job.updated_count,
         "failedCount": job.failed_count,
+    }
+
+
+# ---------- 데이터 정리 (구 단위, 매칭 안 된 데이터 삭제 - 관리자가 직접 확정) ----------
+@router.post("/cleanup/{sgg_cd}/preview")
+async def cleanup_preview(sgg_cd: str, db: AsyncSession = Depends(get_db)) -> dict:
+    try:
+        return await cleanup.preview(db, sgg_cd=sgg_cd)
+    except cleanup.CleanupError as exc:
+        raise errors.cleanup_blocked(str(exc)) from exc
+
+
+@router.post("/cleanup/{sgg_cd}/confirm")
+async def cleanup_confirm(sgg_cd: str, db: AsyncSession = Depends(get_db)) -> dict:
+    try:
+        job = await cleanup.confirm(db, sgg_cd=sgg_cd, method="수동")
+    except cleanup.CleanupError as exc:
+        raise errors.cleanup_blocked(str(exc)) from exc
+
+    return {
+        "jobId": job.id,
+        "state": job.state,
+        "deletedApartmentCount": job.updated_count,
+        "deletedTransactionCount": job.added_count,
     }
 
 

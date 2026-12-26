@@ -136,7 +136,7 @@ erDiagram
 | `cdeal_day` | `varchar(20)` | 해제 신고일 |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
-PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)` — 공식 API가 거래 고유ID를 안 줘서 자연키를 그대로 PK로 쓴다 (surrogate id 없음)
+PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deal_amount)`
 
 인덱스: `ix_sale_transactions_sgg_cd (sgg_cd)`
 
@@ -159,7 +159,7 @@ PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deal_amount
 | `contract_term` | `varchar(20)` | 계약 기간 |
 | `collected_at` | `timestamptz` NOT NULL, default `now()` | |
 
-PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)` — 공식 API가 거래 고유ID를 안 줘서 자연키를 그대로 PK로 쓴다 (surrogate id 없음)
+PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deposit, monthly_rent)`
 
 인덱스: `ix_rent_transactions_sgg_cd (sgg_cd)`
 
@@ -172,7 +172,7 @@ PK (복합): `(apartment_id, floor, deal_year, deal_month, deal_day, deposit, mo
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `bigserial` PK | |
-| `kind` | `varchar(20)` NOT NULL | CHECK `IN ('sale','rent','complex_list','complex_info','official_price','rematch')` |
+| `kind` | `varchar(20)` NOT NULL | CHECK `IN ('sale','rent','complex_list','complex_info','official_price','rematch','cleanup')` |
 | `method` | `varchar(10)` NOT NULL, default `'수동'` | CHECK `IN ('자동','수동')` |
 | `state` | `varchar(20)` NOT NULL | CHECK `IN ('previewed','applying','success','failed','warning')` |
 | `request_params` | `json` NOT NULL | |
