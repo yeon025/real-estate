@@ -55,6 +55,7 @@ export interface CollectCallResponse {
   errorTitle: string | null
   errorDetail: string | null
   samplePreview: Record<string, unknown>[]
+  reused: boolean
 }
 
 export function collectCall(kind: JobKind, params: Record<string, unknown>) {

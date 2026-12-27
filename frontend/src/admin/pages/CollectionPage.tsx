@@ -42,6 +42,7 @@ interface BatchItem extends BatchJobSpec {
     | "failed";
   jobId?: number;
   previewCount?: number;
+  reused?: boolean;
   added?: number;
   updated?: number;
   error?: string;
@@ -499,6 +500,7 @@ export function CollectionPage() {
   const [batchError, setBatchError] = useState<string | null>(null);
   const [batchApplying, setBatchApplying] = useState(false);
   const [batchConfirm, setBatchConfirm] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
   const batchStopRef = useRef(false);
 
   const switchTab = (kind: LaunchableKind) => {
@@ -554,6 +556,7 @@ export function CollectionPage() {
     title: string,
   ) => {
     batchStopRef.current = false;
+    setStopRequested(false);
     setBatchState({
       title,
       kind,
@@ -587,6 +590,7 @@ export function CollectionPage() {
                           state: "previewed",
                           jobId: callRes.jobId,
                           previewCount: callRes.previewCount,
+                          reused: callRes.reused,
                           warning: callRes.errorTitle ?? undefined,
                         }
                       : it,
@@ -633,6 +637,7 @@ export function CollectionPage() {
   const runBatchApply = async () => {
     if (!batchState) return;
     batchStopRef.current = false;
+    setStopRequested(false);
     setBatchApplying(true);
     try {
       for (let i = 0; i < batchState.items.length; i++) {
@@ -693,6 +698,7 @@ export function CollectionPage() {
       .filter((idx) => idx !== -1);
     if (failedIdx.length === 0) return;
     batchStopRef.current = false;
+    setStopRequested(false);
     setLoading(true);
     try {
       for (const idx of failedIdx) {
@@ -723,6 +729,7 @@ export function CollectionPage() {
                           state: "previewed",
                           jobId: callRes.jobId,
                           previewCount: callRes.previewCount,
+                          reused: callRes.reused,
                           warning: callRes.errorTitle ?? undefined,
                         }
                       : it,
@@ -1057,7 +1064,11 @@ export function CollectionPage() {
             batchState={batchState}
             loading={loading}
             applying={batchApplying}
-            onStop={() => (batchStopRef.current = true)}
+            stopRequested={stopRequested}
+            onStop={() => {
+              batchStopRef.current = true;
+              setStopRequested(true);
+            }}
             onApply={() => setBatchConfirm(true)}
             onRetryFailed={() => void retryFailedItems()}
           />
@@ -1106,6 +1117,7 @@ function BatchResult({
   batchState,
   loading,
   applying,
+  stopRequested,
   onStop,
   onApply,
   onRetryFailed,
@@ -1113,6 +1125,7 @@ function BatchResult({
   batchState: BatchState;
   loading: boolean;
   applying: boolean;
+  stopRequested: boolean;
   onStop: () => void;
   onApply: () => void;
   onRetryFailed: () => void;
@@ -1144,9 +1157,10 @@ function BatchResult({
             <button
               type="button"
               onClick={onStop}
-              className="text-[10px] text-accent-red"
+              disabled={stopRequested}
+              className="text-[10px] text-accent-red disabled:text-[#7a3a41] disabled:cursor-not-allowed"
             >
-              중단
+              {stopRequested ? "중단 요청됨 · 진행 중인 건 종료 대기" : "중단"}
             </button>
           ) : undefined
         }
@@ -1196,7 +1210,9 @@ function BatchResult({
                   )}
                 </div>
                 {it.state === "pending" && (
-                  <span className="shrink-0 text-[#596476]">대기</span>
+                  <span className="shrink-0 text-[#596476]">
+                    {stopRequested ? "건너뜀 예정" : "대기"}
+                  </span>
                 )}
                 {it.state === "running" && (
                   <span className="shrink-0 text-accent-blue">호출 중...</span>
@@ -1204,6 +1220,7 @@ function BatchResult({
                 {it.state === "previewed" && (
                   <span className="shrink-0 text-accent-blue">
                     미리보기 완료 ({it.previewCount ?? 0}건)
+                    {it.reused && " · 재사용된 미리보기"}
                   </span>
                 )}
                 {it.state === "applying" && (
@@ -1289,8 +1306,15 @@ function CollectionResult({
         title="수집 결과 미리보기"
         right={
           result ? (
-            <span className="text-[10px] text-[#34d399]">
-              HTTP {result.httpStatus ?? "-"}
+            <span className="flex items-center gap-1.5">
+              {result.reused && (
+                <span className="rounded-full border border-[#2c705d] bg-[#16382f] px-1.5 py-0.5 text-[9px] text-[#34d399]">
+                  재사용된 미리보기
+                </span>
+              )}
+              <span className="text-[10px] text-[#34d399]">
+                HTTP {result.httpStatus ?? "-"}
+              </span>
             </span>
           ) : undefined
         }
@@ -1395,6 +1419,8 @@ function CollectionResult({
                   </strong>
                   <small className="mt-1 block text-[10px] text-[#6a7689]">
                     파싱에 성공한 데이터만 DB 반영 대상입니다.
+                    {result.reused &&
+                      " 외부 API를 다시 호출하지 않고 기존 미리보기를 재사용했습니다."}
                   </small>
                 </p>
               </div>
