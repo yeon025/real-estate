@@ -303,6 +303,8 @@ async def collect_call(kind: str, body: CollectCallBody, db: AsyncSession = Depe
         "errorTitle": job.error_title,
         "errorDetail": job.error_detail,
         "samplePreview": (job.parsed_items or [])[:5],
+        # 같은 조건의 만료되지 않은 미리보기를 재사용해, 외부 API를 다시 부르지 않았다는 표시.
+        "reused": getattr(job, "reused", False),
     }
 
 

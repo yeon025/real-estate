@@ -10,7 +10,7 @@ import json
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import column, func, select, text, tuple_, update
+from sqlalchemy import column, delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,10 +39,13 @@ PAGE_RETRY_DELAY_SEC = 0.5
 # 용량 관리: Supabase 무료 플랜(500MB)에서 collection_jobs가 원본 응답/파싱 결과로 비대해지는 것을 막는다.
 # - 미리보기(previewed) 후 이 기간 안에 저장하지 않으면 만료되어 parsed_items가 비워진다.
 # - 원본 응답(raw_response)은 실패/일부 제외 job만, 앞부분 RAW_RESPONSE_KEEP_CHARS 자까지만 남긴다.
-PREVIEW_TTL = timedelta(days=7)
+# - 종결된(success/failed/warning) job도 행 수 자체가 JOB_HISTORY_MAX_ROWS를 넘으면 오래된 것부터 지운다.
+PREVIEW_TTL = timedelta(days=3)
 RAW_RESPONSE_KEEP_CHARS = 5000
+JOB_HISTORY_MAX_ROWS = 10000
 PREVIEW_EXPIRED_TITLE = "미리보기 만료"
-PREVIEW_EXPIRED_DETAIL = "미리보기 후 7일 안에 저장하지 않아 만료되었습니다. 다시 수집해 주세요."
+PREVIEW_EXPIRED_DETAIL = "미리보기 후 3일 안에 저장하지 않아 만료되었습니다. 다시 수집해 주세요."
+_TERMINAL_JOB_STATES = ("success", "failed", "warning")
 
 
 def _clip_raw(raw: str | None) -> str | None:
@@ -73,6 +76,48 @@ async def expire_stale_previews(db: AsyncSession) -> int:
     if stale:
         await db.commit()
     return len(stale)
+
+
+async def trim_job_history(db: AsyncSession) -> int:
+    """collection_jobs 행 수가 JOB_HISTORY_MAX_ROWS를 넘으면, 종결 상태(success/failed/warning) job 중
+    오래된 것부터 초과분만큼 지운다. previewed/applying은 저장 전 작업이라 건드리지 않는다.
+    expire_stale_previews()와 같은 이유로 별도 스케줄러 없이 call() 시작 시 호출된다."""
+    total = (await db.execute(select(func.count()).select_from(CollectionJob))).scalar_one()
+    overflow = total - JOB_HISTORY_MAX_ROWS
+    if overflow <= 0:
+        return 0
+    old_ids = (
+        await db.execute(
+            select(CollectionJob.id)
+            .where(CollectionJob.state.in_(_TERMINAL_JOB_STATES))
+            .order_by(CollectionJob.requested_at)
+            .limit(overflow)
+        )
+    ).scalars().all()
+    if old_ids:
+        await db.execute(delete(CollectionJob).where(CollectionJob.id.in_(old_ids)))
+        await db.commit()
+    return len(old_ids)
+
+
+async def _find_reusable_preview(db: AsyncSession, *, kind: str, params: dict) -> CollectionJob | None:
+    """만료되지 않은 `previewed` job 중 request_params가 완전히 같은 것이 있으면 돌려준다.
+    외부 API를 또 부르지 않고 그 job을 그대로 재사용해 재호출 횟수를 줄이기 위함. `rematch`는
+    외부 API를 부르지 않고 DB의 최신 상태(apartments.complex_id)를 매번 다시 봐야 하므로 제외한다."""
+    if kind == "rematch":
+        return None
+    cutoff = datetime.now(timezone.utc) - PREVIEW_TTL
+    candidates = (
+        await db.execute(
+            select(CollectionJob)
+            .where(CollectionJob.kind == kind, CollectionJob.state == "previewed", CollectionJob.requested_at >= cutoff)
+            .order_by(CollectionJob.requested_at.desc())
+        )
+    ).scalars().all()
+    for job in candidates:
+        if job.request_params == params:
+            return job
+    return None
 
 
 def _empty_result_detail(kind: str, params: dict) -> str:
@@ -224,12 +269,18 @@ async def _sale_rent_precondition_warning(db: AsyncSession, lawd_cd: str | None)
 
 async def call(db: AsyncSession, *, kind: str, params: dict, method: str = "수동") -> CollectionJob:
     await expire_stale_previews(db)
+    await trim_job_history(db)
+    reusable = await _find_reusable_preview(db, kind=kind, params=params)
+    if reusable is not None:
+        reusable.reused = True  # DB 컬럼이 아니라, 이번 응답에서 "재사용됨"을 알려주기 위한 표시
+        return reusable
     job = await _call(db, kind=kind, params=params, method=method)
     # 실패한 job의 원본 응답은 디버깅용으로 앞부분만 보관한다 (previewed는 저장 시점에 정리된다).
     if job.state == "failed" and job.raw_response and len(job.raw_response) > RAW_RESPONSE_KEEP_CHARS:
         job.raw_response = _clip_raw(job.raw_response)
         await db.commit()
         await db.refresh(job)
+    job.reused = False
     return job
 
 

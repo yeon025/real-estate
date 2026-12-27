@@ -24,7 +24,9 @@
 
 | 단계 | 내용 |
 |---|---|
-| 만료 정리 | 매 `call()` 시작 시 `expire_stale_previews()`가 `PREVIEW_TTL`(7일)이 지난 `previewed` job을 `failed`로 만료 처리한다. Supabase 무료 플랜 용량 관리를 위해 별도 스케줄러 없이 `call()`에 얹었다. |
+| 만료 정리 | 매 `call()` 시작 시 `expire_stale_previews()`가 `PREVIEW_TTL`(3일)이 지난 `previewed` job을 `failed`로 만료 처리한다. Supabase 무료 플랜 용량 관리를 위해 별도 스케줄러 없이 `call()`에 얹었다. |
+| 같은 조건 재사용 | `rematch`를 제외한 kind에서, 만료되지 않은 `previewed` job 중 `request_params`가 완전히 같은 것이 있으면 외부 API를 다시 부르지 않고 그 job을 그대로 돌려준다(재호출 횟수 절감). `rematch`는 외부 API를 부르지 않고 매번 DB의 최신 매칭 상태를 봐야 하므로 재사용하지 않는다. |
+| 이력 행 수 정리 | `trim_job_history()`가 `collection_jobs` 전체 행 수가 `JOB_HISTORY_MAX_ROWS`(10000)를 넘으면, 종결 상태(`success`/`failed`/`warning`)인 job 중 오래된 것부터 초과분만큼 지운다. `previewed`/`applying`은 건드리지 않는다. |
 | 사전 경고 | `sale`/`rent`는 해당 `lawd_cd`(시군구코드)의 `complexes`가 비어 있으면 수집 자체는 막지 않되 "단지 목록 필요" 경고를 job에 남긴다. |
 | 외부 API 호출 | `kind`별로 대응하는 `services/*` 함수 호출. `complex_info`는 item이 없으면 최대 `PAGE_RETRY_ATTEMPTS`(3회)까지 재시도한다(존재하는 kaptCode에도 레이트리밋 등으로 오류 봉투가 섞여 오는 경우가 있어서). |
 | 페이지네이션 | 1페이지에 `num_of_rows`보다 많은 데이터가 있으면 `totalCount`를 다 받을 때까지 다음 페이지를 이어서 호출한다. 안전장치로 `MAX_PAGES`(50)를 넘지 않는다. 중간에 한 페이지라도 끝내 못 받으면 "일부 페이지 수집 실패"로 표시하고, 그때까지 받은 것만 반영 대상으로 남긴다. |
@@ -91,7 +93,8 @@
 
 | 장치 | 내용 |
 |---|---|
-| 미리보기 만료 (`PREVIEW_TTL` = 7일) | `previewed`인 채로 7일 안에 `apply()`하지 않으면 자동으로 `failed`로 만료되고 `parsed_items`가 비워진다. Supabase 무료 플랜(500MB) 용량 관리 목적. |
+| 미리보기 만료 (`PREVIEW_TTL` = 3일) | `previewed`인 채로 3일 안에 `apply()`하지 않으면 자동으로 `failed`로 만료되고 `parsed_items`가 비워진다. Supabase 무료 플랜(500MB) 용량 관리 목적. |
+| 이력 행 수 상한 (`JOB_HISTORY_MAX_ROWS` = 10000) | `collection_jobs` 전체 행 수가 상한을 넘으면, 종결 상태(`success`/`failed`/`warning`) job 중 오래된 것부터 초과분만큼 지운다. `previewed`/`applying`은 제외. |
 | 원본 응답 길이 제한 (`RAW_RESPONSE_KEEP_CHARS` = 5000) | 실패했거나 일부 제외(`warning`)된 job만 원본 응답 앞부분 5000자까지 남기고, 성공한 job은 `raw_response`를 아예 비운다. |
 | 페이지 재시도 (`PAGE_RETRY_ATTEMPTS` = 3, `PAGE_RETRY_DELAY_SEC` = 0.5초) | 일시적 레이트리밋 등으로 빈/오류 응답이 왔을 때 같은 페이지를 재시도한다. |
 | 페이지 수 상한 (`MAX_PAGES` = 50) | 한 번의 수집 요청이 과도하게 많은 페이지를 반복 호출하지 않도록 막는다. |

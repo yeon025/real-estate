@@ -598,11 +598,14 @@ Response `200`
   "failedCount": 0,
   "errorTitle": null,
   "errorDetail": null,
-  "samplePreview": [{ "apt_nm": "도곡렉슬", "deal_amount": 215000 }]
+  "samplePreview": [{ "apt_nm": "도곡렉슬", "deal_amount": 215000 }],
+  "reused": false
 }
 ```
 
 `state`: `previewed`(정상, apply 가능) 또는 `failed`.
+
+`reused`: `true`면 외부 API를 다시 부르지 않고, 같은 조건(`kind`+`params`)의 만료되지 않은 기존 `previewed` job을 그대로 돌려준 것(`rematch`는 항상 `false`).
 
 ---
 

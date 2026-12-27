@@ -174,6 +174,78 @@ async def test_call_expires_stale_previews_of_other_jobs(db_session, mock_sale_a
     assert old.state == "failed" and old.parsed_items is None
 
 
+async def test_call_reuses_unexpired_preview_with_same_params(db_session, monkeypatch):
+    call_count = 0
+
+    async def _fake(lawd_cd, deal_ymd, page_no=1, num_of_rows=100):
+        nonlocal call_count
+        call_count += 1
+        return _fake_ok_result(SALE_XML)
+
+    monkeypatch.setattr(apartment_sale_service, "get_apartment_sales", _fake)
+
+    job1 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    job2 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+
+    assert job2.id == job1.id  # 외부 API를 다시 부르지 않고 기존 미리보기를 그대로 돌려줌
+    assert call_count == 1
+
+    job3 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202410"})
+    assert job3.id != job1.id  # 조건이 다르면 재사용하지 않음
+    assert call_count == 2
+
+
+async def test_call_does_not_reuse_expired_preview(db_session, mock_sale_api):
+    from datetime import datetime, timedelta, timezone
+
+    job1 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    job1.requested_at = datetime.now(timezone.utc) - pipeline.PREVIEW_TTL - timedelta(minutes=1)
+    await db_session.commit()
+
+    job2 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    assert job2.id != job1.id
+    assert job2.state == "previewed"
+
+
+async def test_trim_job_history_deletes_oldest_terminal_jobs_when_over_cap(db_session, mock_sale_api, monkeypatch):
+    from datetime import datetime, timezone
+
+    # 실제 DB를 세이브포인트로 감싸 쓰므로(conftest.py), 기존에 쌓여 있는 행 수를 기준으로 상한을 잡아
+    # 이 테스트가 만든 행만으로 초과분(overflow)이 정확히 1이 되게 한다.
+    current_total = (await db_session.execute(select(func.count()).select_from(CollectionJob))).scalar_one()
+    monkeypatch.setattr(pipeline, "JOB_HISTORY_MAX_ROWS", current_total)
+
+    old_job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    old_job.state = "success"  # previewed/applying은 정리 대상이 아니므로 종결 상태로 만듦
+    old_job.requested_at = datetime(1970, 1, 1, tzinfo=timezone.utc)  # 테이블 전체에서 가장 오래됐음을 보장
+    await db_session.commit()
+
+    new_job = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202410"})
+
+    deleted = (
+        await db_session.execute(select(CollectionJob).where(CollectionJob.id == old_job.id))
+    ).scalar_one_or_none()
+    assert deleted is None  # 가장 오래된 종결 job이 지워짐
+
+    survivor = (
+        await db_session.execute(select(CollectionJob).where(CollectionJob.id == new_job.id))
+    ).scalar_one_or_none()
+    assert survivor is not None
+
+
+async def test_trim_job_history_does_not_touch_previewed_jobs(db_session, mock_sale_api, monkeypatch):
+    # previewed인 채로 오래되면 expire_stale_previews()가 처리할 몫이고, trim_job_history()는
+    # 종결 상태(success/failed/warning)만 지운다 - 갓 만든(previewed) job은 상한을 넘겨도 지워지면 안 된다.
+    current_total = (await db_session.execute(select(func.count()).select_from(CollectionJob))).scalar_one()
+    monkeypatch.setattr(pipeline, "JOB_HISTORY_MAX_ROWS", current_total)
+
+    job1 = await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202409"})
+    await pipeline.call(db_session, kind="sale", params={"lawd_cd": "99999", "deal_ymd": "202410"})
+
+    await db_session.refresh(job1)
+    assert job1.state == "previewed"  # previewed는 행 수 정리 대상이 아니다
+
+
 async def test_failed_job_raw_response_is_clipped(db_session, monkeypatch):
     big_error_xml = "<OpenAPI_ServiceResponse>" + "x" * 20000 + "</OpenAPI_ServiceResponse>"
 
