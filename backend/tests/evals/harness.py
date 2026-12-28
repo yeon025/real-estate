@@ -154,6 +154,7 @@ async def run_case(case: Case, llm_factory, run_index: int = 1) -> dict:
         "warnings": result.warnings,
         "elapsed_s": round(elapsed, 1),
         "llm_calls": result.llm_calls,
+        "rewritten": result.rewritten,  # 미확인 수치 때문에 최종 답변을 다시 쓴 경우
         "tokens": sum_usage(getattr(usage_cb, "usage_metadata", None)),
         "claims_kept": len(a.confirmed_facts) + len(a.possible_causes),  # 유효한 출처가 붙어 남은 주장 수
         "claims_dropped": result.dropped_claims,  # 출처가 없어 '확인되지 않은 내용'으로 내려간 주장 수
@@ -214,6 +215,7 @@ def metrics(results: list[dict]) -> dict:
         "case_pass_rate": _avg([float(r["passed"]) for r in results]),
         "check_pass_rate": _avg([float(c["passed"]) for c in checks]),
         "number_warning_rate": _avg([float(any("수치(" in w for w in r.get("warnings", []))) for r in done]),
+        "rewrite_rate": _avg([float(r.get("rewritten", False)) for r in done]),
         "grounded_rate": kept / (kept + dropped) if kept + dropped else None,
         "elapsed_p50": percentile(elapsed, 50),
         "elapsed_p95": percentile(elapsed, 95),
@@ -289,6 +291,7 @@ _ROWS = [
     ("케이스 통과율", "case_pass_rate", "pct"),
     ("항목 통과율", "check_pass_rate", "pct"),
     ("수치 경고 발생률", "number_warning_rate", "pct"),
+    ("수치 재작성 발생률", "rewrite_rate", "pct"),
     ("근거율(출처 붙은 주장 비율)", "grounded_rate", "pct"),
     ("지연 p50", "elapsed_p50", "sec"),
     ("지연 p95", "elapsed_p95", "sec"),

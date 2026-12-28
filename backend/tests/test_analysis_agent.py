@@ -283,3 +283,55 @@ async def test_non_transient_llm_error_is_not_retried(ctx, stub_external, monkey
     with pytest.raises(LLMCallError):
         await _agent(llm, ctx).run("질문입니다")
     assert attempts["n"] == 1
+
+
+# --- 수치 재작성: 확인되지 않은 금액(자릿수 실수)이 있으면 최종 답변을 한 번만 다시 쓴다 -------------------
+
+
+def _ans(text: str):
+    return final_answer(summary=text, detail="세부")
+
+
+async def test_unverified_number_triggers_one_rewrite_with_hint(ctx, stub_external):
+    # 거래가는 10억(100,000만원)대인데 LLM이 '1억 100만원'(10,100만원)으로 자릿수를 잘못 옮긴 경우
+    llm = FakeLLM([[call(*SALE)]], finals=[_ans("평균 거래가는 1억 100만원입니다."), _ans("평균 거래가는 10억 1,000만원입니다.")])
+    result = await _agent(llm, ctx).run("2025년 매매가는?")
+    assert llm.final_calls == 2 and result.rewritten
+    assert result.answer.summary == "평균 거래가는 10억 1,000만원입니다."
+    assert not any("수치(" in w for w in result.warnings)
+    feedback = llm.all_final_messages[1][-1].content
+    assert "수치 검증 피드백" in feedback and "1억 100만원" in feedback and "10억 1,000만원" in feedback  # 힌트가 자릿수 오류를 짚는다
+    assert "수치 검증 피드백" not in llm.all_final_messages[0][-1].content
+
+
+async def test_rewrite_that_does_not_reduce_bad_numbers_is_discarded(ctx, stub_external):
+    llm = FakeLLM([[call(*SALE)]], finals=[_ans("평균 거래가는 1억 100만원입니다."), _ans("평균 거래가는 1억 200만원입니다.")])
+    result = await _agent(llm, ctx).run("2025년 매매가는?")
+    assert llm.final_calls == 2 and not result.rewritten
+    assert result.answer.summary == "평균 거래가는 1억 100만원입니다."  # 더 나아지지 않았으니 원래 답변 유지
+    assert any("수치(" in w for w in result.warnings)  # 경고는 그대로 남는다
+
+
+async def test_no_rewrite_when_all_numbers_verified(ctx, stub_external):
+    llm = FakeLLM([[call(*SALE)]], final=_ans("평균 거래가는 10억 1,000만원입니다."))
+    result = await _agent(llm, ctx).run("2025년 매매가는?")
+    assert llm.final_calls == 1 and not result.rewritten
+
+
+async def test_rewrite_can_be_disabled(ctx, stub_external):
+    llm = FakeLLM([[call(*SALE)]], final=_ans("평균 거래가는 1억 100만원입니다."))
+    result = await _agent(llm, ctx, AGENT_NUMBER_REWRITE=False).run("2025년 매매가는?")
+    assert llm.final_calls == 1 and not result.rewritten and any("수치(" in w for w in result.warnings)
+
+
+async def test_rewrite_respects_llm_call_cap(ctx, stub_external):
+    # 한도가 2회면 Tool 선택 1회 + 최종 답변 1회로 소진되어 재작성할 호출이 남지 않는다.
+    llm = FakeLLM([[call(*SALE)]], final=_ans("평균 거래가는 1억 100만원입니다."))
+    result = await _agent(llm, ctx, AGENT_MAX_LLM_CALLS=2).run("2025년 매매가는?")
+    assert llm.final_calls == 1 and result.llm_calls == 2 and not result.rewritten
+
+
+async def test_clarification_answer_is_never_rewritten(ctx):
+    llm = FakeLLM([], final=final_answer(summary="평균 1억 100만원", clarification_question="기간을 알려주세요"))
+    result = await _agent(llm, ctx).run("가격 알려줘")
+    assert llm.final_calls == 1 and not result.rewritten

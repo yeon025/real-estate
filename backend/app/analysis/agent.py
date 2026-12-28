@@ -21,7 +21,7 @@ from app.analysis.llm import LLM_TRANSIENT_CODES, error_code
 from app.analysis.money import format_money_text
 from app.analysis.report import build_report
 from app.analysis.supplement import missing_calls
-from app.analysis.verify import verify_numbers
+from app.analysis.verify import find_unverified, scale_hints, verify_numbers
 from app.config import settings
 from app.logging_config import get_request_id
 
@@ -87,6 +87,7 @@ class AgentResult:
     dropped_claims: int = 0
     report: dict | None = None
     supplemented: list[str] = field(default_factory=list)
+    rewritten: bool = False  # 확인되지 않은 수치가 있어 최종 답변을 다시 쓴 경우
 
 
 def _system_prompt(ctx: AnalysisContext, coverage: dict, settings_) -> str:
@@ -367,12 +368,12 @@ class AnalysisAgent:
                 self._check_data_available(runs)
                 answer = await self._final_answer(question, runs)
         answer, dropped = self._enforce_sources(answer)
+        answer, dropped, rewritten = await self._rewrite_unverified_numbers(question, runs, answer, dropped)
         used = self._used_sources(answer)
         elapsed_ms = round((time.perf_counter() - started) * 1000)
         warnings = [f"{r.name}: {r.note or r.status}" for r, _ in runs if r.status in ("error", "timeout", "invalid_args")]
         ok_results = [res for r, res in runs if res is not None and r.status == "ok"]
-        texts = [answer.summary, answer.detail] + [c.text for c in answer.confirmed_facts + answer.possible_causes]
-        warnings += verify_numbers(texts, ok_results, question)
+        warnings += verify_numbers(self._answer_texts(answer), ok_results, question)
         report = build_report([(r.name, r.args, res) for r, res in runs if res is not None and r.status == "ok"], question)
         self._log(
             f"분석 완료 | llm_calls={self.llm_calls} | tools={[r.name for r, _ in runs]} | "
@@ -389,7 +390,45 @@ class AnalysisAgent:
             dropped_claims=dropped,
             report=report,
             supplemented=supplemented,
+            rewritten=rewritten,
         )
+
+    @staticmethod
+    def _answer_texts(answer: FinalAnswer) -> list[str]:
+        return [answer.summary, answer.detail] + [c.text for c in answer.confirmed_facts + answer.possible_causes]
+
+    async def _rewrite_unverified_numbers(
+        self, question: str, runs: list[tuple[ToolRun, dict | None]], answer: FinalAnswer, dropped: int
+    ) -> tuple[FinalAnswer, int, bool]:
+        """답변에 Tool 결과로 확인되지 않은 금액·비율이 있으면, 어떤 수치인지 알려 주고 최종 답변을 한 번만 다시 쓴다.
+        LLM이 154,500만원을 15,450만원('1억 5,450만원')처럼 자릿수를 잘못 옮기는 사고를 줄이기 위한 단계다.
+        다시 쓴 답변이 미확인 수치를 줄였을 때만 채택하고, 그렇지 않거나 재호출이 실패하면 원래 답변을 그대로 쓴다.
+        LLM 호출 횟수·남은 시간 한도 안에서만 실행한다(재작성도 LLM 호출 한도에 포함)."""
+        if not self.cfg.AGENT_NUMBER_REWRITE or answer.clarification_question:
+            return answer, dropped, False
+        ok_results = [res for r, res in runs if res is not None and r.status == "ok"]
+        bad = find_unverified(self._answer_texts(answer), ok_results, question)
+        if not bad or self.llm_calls >= self.cfg.AGENT_MAX_LLM_CALLS or self._remaining() < FINAL_RESERVE_SEC:
+            return answer, dropped, False
+
+        shown = ", ".join(bad[:6])
+        feedback = (
+            f"[수치 검증 피드백] 앞서 작성한 답변에 쓰인 다음 수치는 조회한 자료에서 확인되지 않았습니다: {shown}.\n"
+            + "".join(f"- {h}\n" for h in scale_hints(bad, ok_results, question))
+            + "금액은 '억'과 '만원' 자릿수를 옮기다 틀리기 쉽습니다. 자료의 *_text 값이나 숫자를 그대로 옮기고, "
+            "자료에서 확인할 수 없는 수치는 쓰지 마세요. 이 지침을 지켜 최종 답변 전체를 다시 작성하세요."
+        )
+        self._log(f"수치 재작성 | unverified={bad[:6]}")
+        try:
+            retry = await self._final_answer(question, runs, feedback=feedback)
+        except (LLMCallError, AgentTimeout) as exc:
+            self._log(f"수치 재작성 실패, 원래 답변 유지 | error_type={type(exc).__name__}")
+            return answer, dropped, False
+        retry, retry_dropped = self._enforce_sources(retry)
+        remaining_bad = find_unverified(self._answer_texts(retry), ok_results, question)
+        if len(remaining_bad) < len(bad):
+            return retry, retry_dropped, True
+        return answer, dropped, False
 
     async def _supplement(self, question: str, runs: list[tuple[ToolRun, dict | None]], *, force: bool = False) -> list[str]:
         """질문이 분명히 요구하는 핵심 자료를 LLM이 빠뜨렸으면 기본 인자로 대신 조회한다.
@@ -423,7 +462,9 @@ class AnalysisAgent:
         if self.db_error and not internal_ok:
             raise AnalysisDataUnavailable("내부 데이터 조회에 실패했습니다.")
 
-    async def _final_answer(self, question: str, runs: list[tuple[ToolRun, dict | None]]) -> FinalAnswer:
+    async def _final_answer(
+        self, question: str, runs: list[tuple[ToolRun, dict | None]], feedback: str | None = None
+    ) -> FinalAnswer:
         digest = _digest(question, runs)
         instruction = (
             "위 자료만 근거로 최종 답변을 작성하세요. 수치는 자료에 있는 값만 쓰고, 사실/해석/확인불가를 구분하고, "
@@ -433,7 +474,7 @@ class AnalysisAgent:
         )
         messages = [
             self._system,
-            HumanMessage(f"{digest}\n\n{instruction}"),
+            HumanMessage(f"{digest}\n\n{instruction}" + (f"\n\n{feedback}" if feedback else "")),
         ]
         structured = self.llm.with_structured_output(FinalAnswer)
         out = await self._llm_call(structured, messages)

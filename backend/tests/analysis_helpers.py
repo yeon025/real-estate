@@ -43,15 +43,18 @@ def final_answer(**overrides) -> FinalAnswer:
 
 
 class FakeLLM:
-    """rounds: LLM이 차례로 돌려줄 tool_calls 목록(없으면 Tool 호출 없이 종료). final: 최종 구조화 답변."""
+    """rounds: LLM이 차례로 돌려줄 tool_calls 목록(없으면 Tool 호출 없이 종료). final: 최종 구조화 답변.
+    finals: 최종 답변을 호출 순서대로 따로 지정(수치 재작성처럼 같은 질문에 답이 바뀌는 경우). 마지막 값은 이후 호출에도 반복한다."""
 
-    def __init__(self, rounds, final=None, *, fail_with: Exception | None = None):
+    def __init__(self, rounds, final=None, *, fail_with: Exception | None = None, finals=None):
         self.rounds = list(rounds)
         self.final = final or final_answer()
+        self.finals = list(finals or [])
         self.fail_with = fail_with
         self.tool_llm_calls = 0
         self.final_calls = 0
         self.seen_messages: list = []
+        self.all_final_messages: list = []
         self._n = 0
 
     def bind_tools(self, tools):
@@ -79,6 +82,9 @@ class FakeLLM:
                     raise outer.fail_with
                 outer.final_calls += 1
                 outer.final_messages = messages
+                outer.all_final_messages.append(messages)
+                if outer.finals:
+                    return outer.finals.pop(0) if len(outer.finals) > 1 else outer.finals[0]
                 return outer.final
 
         return Structured()

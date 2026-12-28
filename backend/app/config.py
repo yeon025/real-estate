@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     AGENT_MAX_EXTERNAL_API_CALLS: int = 40
     AGENT_TOOL_TIMEOUT_SEC: float = 20.0
     AGENT_TOTAL_TIMEOUT_SEC: float = 120.0
+    # 최종 답변에 Tool 결과로 확인되지 않은 수치가 있으면 한 번만 다시 쓰게 한다(LLM 호출 1회 추가, AGENT_MAX_LLM_CALLS 한도 포함).
+    AGENT_NUMBER_REWRITE: bool = True
 
     # 게스트(비로그인) /api/analysis 호출 레이트리밋. IP 해시 기준으로 세고, 둘 중 하나라도 넘으면 429.
     GUEST_ANALYSIS_LIMIT_SHORT: int = 2
