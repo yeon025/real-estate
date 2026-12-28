@@ -296,7 +296,7 @@ async def test_unverified_number_triggers_one_rewrite_with_hint(ctx, stub_extern
     # 거래가는 10억(100,000만원)대인데 LLM이 '1억 100만원'(10,100만원)으로 자릿수를 잘못 옮긴 경우
     llm = FakeLLM([[call(*SALE)]], finals=[_ans("평균 거래가는 1억 100만원입니다."), _ans("평균 거래가는 10억 1,000만원입니다.")])
     result = await _agent(llm, ctx).run("2025년 매매가는?")
-    assert llm.final_calls == 2 and result.rewritten
+    assert llm.final_calls == 2 and result.rewritten and result.rewrite_outcome == "adopted"
     assert result.answer.summary == "평균 거래가는 10억 1,000만원입니다."
     assert not any("수치(" in w for w in result.warnings)
     feedback = llm.all_final_messages[1][-1].content
@@ -307,7 +307,7 @@ async def test_unverified_number_triggers_one_rewrite_with_hint(ctx, stub_extern
 async def test_rewrite_that_does_not_reduce_bad_numbers_is_discarded(ctx, stub_external):
     llm = FakeLLM([[call(*SALE)]], finals=[_ans("평균 거래가는 1억 100만원입니다."), _ans("평균 거래가는 1억 200만원입니다.")])
     result = await _agent(llm, ctx).run("2025년 매매가는?")
-    assert llm.final_calls == 2 and not result.rewritten
+    assert llm.final_calls == 2 and not result.rewritten and result.rewrite_outcome == "discarded"
     assert result.answer.summary == "평균 거래가는 1억 100만원입니다."  # 더 나아지지 않았으니 원래 답변 유지
     assert any("수치(" in w for w in result.warnings)  # 경고는 그대로 남는다
 
@@ -315,7 +315,7 @@ async def test_rewrite_that_does_not_reduce_bad_numbers_is_discarded(ctx, stub_e
 async def test_no_rewrite_when_all_numbers_verified(ctx, stub_external):
     llm = FakeLLM([[call(*SALE)]], final=_ans("평균 거래가는 10억 1,000만원입니다."))
     result = await _agent(llm, ctx).run("2025년 매매가는?")
-    assert llm.final_calls == 1 and not result.rewritten
+    assert llm.final_calls == 1 and not result.rewritten and result.rewrite_outcome == "none"
 
 
 async def test_rewrite_can_be_disabled(ctx, stub_external):

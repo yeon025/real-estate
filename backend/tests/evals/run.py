@@ -27,13 +27,14 @@ async def main() -> None:
     ap.add_argument("--repeat", type=int, default=1, help="케이스당 반복 실행 횟수")
     ap.add_argument("--threshold", type=float, default=0.2, help="기준선 대비 통과율이 이만큼 이상 달라져야 변화로 본다")
     ap.add_argument("--concurrency", type=int, default=1, help="Gemini 분당 요청 한도 때문에 기본은 순차 실행")
+    ap.add_argument("--pause", type=float, default=0.0, help="실행 사이에 쉬는 시간(초). 429 요청 한도 오류를 피할 때 사용")
     args = ap.parse_args()
     ids = set(filter(None, args.ids.split(",")))
     cats = set(filter(None, args.category.split(",")))
     cases = [c for c in CASES if (not ids or c.id in ids) and (not cats or c.category in cats)]
     if not cases:
         raise SystemExit("조건에 맞는 케이스가 없습니다.")
-    results = await harness.run_all(cases, build_llm, args.concurrency, args.repeat)
+    results = await harness.run_all(cases, build_llm, args.concurrency, args.repeat, args.pause)
     path = harness.save(results, args.name)
     print(harness.summarize(results))
     print(f"\n저장: {path}")

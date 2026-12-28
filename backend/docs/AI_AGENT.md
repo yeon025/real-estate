@@ -201,8 +201,8 @@ LLM의 일시 장애(429·500·502·503·504)는 최대 3회 재시도하고, �
 - 단위·통합 테스트: `docker exec real-estate-backend-1 python -m pytest -q` (`real_api` 마커는 기본 제외).
 - 답변 품질 평가셋: `docker exec real-estate-backend-1 python -m tests.evals.run --repeat 3 --name <이름> --baseline <기준 이름>`
   - 실제 LLM과 개발 DB(읽기 전용)로 27개 질문의 **구조적 항목**(호출 Tool, 블록, 되묻기, 수치 경고, 금지 문구, 소요 시간)을 점검한다. 범주(price·rent·rate·cause·purchase·edge·safety)별로 집계한다.
-  - `--repeat N`으로 케이스당 N번 돌려 통과율로 비교한다. `--category`, `--ids`로 일부만 실행할 수 있다.
-  - 결과는 `tests/evals/results/`(git 제외)에 `<이름>.json`(원본)과 `<이름>.md`(요약: 통과율, 수치 경고율, 재작성 발생률, 지연 p50/p95, 토큰)로 저장하고, 기준 결과와 항목별로 비교한다. 정리된 결과는 [EVAL_RESULTS.md](EVAL_RESULTS.md)에 있다.
+  - `--repeat N`으로 케이스당 N번 돌려 통과율로 비교한다. `--category`, `--ids`로 일부만 실행할 수 있고, `--pause 초`로 실행 사이에 쉬어 요청 한도(429)를 피할 수 있다.
+  - 결과는 `tests/evals/results/`(git 제외)에 `<이름>.json`(원본)과 `<이름>.md`(요약: 통과율(오류 포함·제외), 수치 경고율, 재작성 시도·채택·폐기율, 지연 p50/p95, 토큰)로 저장하고, 기준 결과와 항목별로 비교한다. 정리된 결과는 [EVAL_RESULTS.md](EVAL_RESULTS.md)에 있다.
   - LLM 응답이 매번 달라서 케이스당 1회 결과의 통과·실패 변화는 노이즈일 수 있다. Gemini 429를 피하려고 기본은 순차 실행이다.
 
 ## 11. 알려진 한계

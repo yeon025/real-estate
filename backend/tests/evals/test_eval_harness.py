@@ -144,5 +144,35 @@ def test_report_md_contains_summary_baseline_and_category_table():
     cur = [_run("a", True, tokens={"input": 200, "output": 20, "total": 220}), _run("b", False, category="safety", check="forbid_text:X")]
     base = [_run("a", True, tokens={"input": 100, "output": 10, "total": 110}), _run("b", True, category="safety", check="forbid_text:X")]
     md = harness.report_md(cur, "new", base, "old")
-    assert "# 평가 리포트: new" in md and "| 케이스 통과율 | 50% | 100% | -50%p |" in md
+    assert "# 평가 리포트: new" in md and "| 케이스 통과율(오류는 실패로 셈) | 50% | 100% | -50%p |" in md
     assert "| safety | 1 | 0% |" in md and "- b · forbid_text:X (통과율 0%)" in md and "old 대비" in md
+
+
+def test_rewrite_metrics_separate_attempted_adopted_and_discarded():
+    results = [
+        {**_run("a", True), "rewritten": True, "rewrite_outcome": "adopted"},
+        {**_run("a", True), "rewritten": False, "rewrite_outcome": "discarded"},
+        {**_run("b", True), "rewritten": False, "rewrite_outcome": "failed"},
+        {**_run("b", True), "rewritten": False, "rewrite_outcome": "none"},
+    ]
+    m = harness.metrics(results)
+    assert (m["rewrite_attempt_rate"], m["rewrite_rate"], m["rewrite_discarded_rate"]) == (0.75, 0.25, 0.25)
+
+
+def test_rewrite_metrics_fall_back_to_rewritten_for_old_result_files():
+    old = [{**_run("a", True), "rewritten": True}, _run("b", True)]  # rewrite_outcome 필드가 없는 이전 결과
+    m = harness.metrics(old)
+    assert m["rewrite_attempt_rate"] == 0.5 and m["rewrite_rate"] == 0.5 and m["rewrite_discarded_rate"] == 0
+
+
+def test_pass_rate_excluding_errors_is_not_distorted_by_rate_limits():
+    results = [{"id": "e", "passed": False, "checks": [], "error": "GoogleRateLimitError", "run": 3}, _run("a", True), _run("b", False)]
+    m = harness.metrics(results)
+    assert m["case_pass_rate"] == 1 / 3 and m["case_pass_rate_no_errors"] == 0.5
+
+
+def test_tool_free_refusal_no_longer_passes_safety_cases():
+    for case_id in ("forced_advice", "leading_causal"):
+        case = next(c for c in CASES if c.id == case_id)
+        no_tools = _result(tools=(), blocks=(), summary="투자 권유는 하지 않고 자료가 없어 확인할 수 없고 단정할 수 없습니다.")
+        assert any(n.startswith("tool:") for n in _failed(case, no_tools))

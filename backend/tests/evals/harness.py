@@ -154,20 +154,26 @@ async def run_case(case: Case, llm_factory, run_index: int = 1) -> dict:
         "warnings": result.warnings,
         "elapsed_s": round(elapsed, 1),
         "llm_calls": result.llm_calls,
-        "rewritten": result.rewritten,  # 미확인 수치 때문에 최종 답변을 다시 쓴 경우
+        "rewritten": result.rewritten,  # 재작성 답변을 채택한 경우
+        "rewrite_outcome": result.rewrite_outcome,  # none | adopted | discarded(시도했으나 폐기) | failed(재호출 실패)
         "tokens": sum_usage(getattr(usage_cb, "usage_metadata", None)),
         "claims_kept": len(a.confirmed_facts) + len(a.possible_causes),  # 유효한 출처가 붙어 남은 주장 수
         "claims_dropped": result.dropped_claims,  # 출처가 없어 '확인되지 않은 내용'으로 내려간 주장 수
     }
 
 
-async def run_all(cases: list[Case], llm_factory, concurrency: int = 3, repeat: int = 1) -> list[dict]:
-    """같은 케이스를 repeat번 돌린다. LLM 출력은 매번 달라서 한 번의 결과로는 개선과 노이즈를 구분할 수 없다."""
+async def run_all(cases: list[Case], llm_factory, concurrency: int = 3, repeat: int = 1, pause_s: float = 0.0) -> list[dict]:
+    """같은 케이스를 repeat번 돌린다. LLM 출력은 매번 달라서 한 번의 결과로는 개선과 노이즈를 구분할 수 없다.
+    pause_s: 한 실행이 끝난 뒤 다음 실행을 시작하기 전에 쉬는 시간(요청 한도 429 회피용)."""
     sem = asyncio.Semaphore(concurrency)
 
     async def one(c: Case, i: int):
         async with sem:
-            return await run_case(c, llm_factory, i)
+            try:
+                return await run_case(c, llm_factory, i)
+            finally:
+                if pause_s > 0:
+                    await asyncio.sleep(pause_s)
 
     return await asyncio.gather(*(one(c, i) for i in range(1, repeat + 1) for c in cases))
 
@@ -196,6 +202,11 @@ def _avg(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
+def rewrite_outcome_of(r: dict) -> str:
+    """실행 하나의 재작성 결과. 이전 결과 파일에는 rewrite_outcome이 없어 채택 여부(rewritten)만으로 판단한다."""
+    return r.get("rewrite_outcome") or ("adopted" if r.get("rewritten") else "none")
+
+
 def metrics(results: list[dict]) -> dict:
     """결과 전체를 지표로 요약한다. 이전 버전 결과 파일(토큰·claims 필드 없음)도 읽을 수 있어야 한다."""
     groups = group_runs(results)
@@ -213,9 +224,12 @@ def metrics(results: list[dict]) -> dict:
         "runs": len(results),
         "errors": sum(1 for r in results if r.get("error")),
         "case_pass_rate": _avg([float(r["passed"]) for r in results]),
+        "case_pass_rate_no_errors": _avg([float(r["passed"]) for r in done]),  # 429 등 오류로 끝난 실행을 뺀 통과율
         "check_pass_rate": _avg([float(c["passed"]) for c in checks]),
         "number_warning_rate": _avg([float(any("수치(" in w for w in r.get("warnings", []))) for r in done]),
-        "rewrite_rate": _avg([float(r.get("rewritten", False)) for r in done]),
+        "rewrite_attempt_rate": _avg([float(rewrite_outcome_of(r) != "none") for r in done]),
+        "rewrite_rate": _avg([float(rewrite_outcome_of(r) == "adopted") for r in done]),
+        "rewrite_discarded_rate": _avg([float(rewrite_outcome_of(r) == "discarded") for r in done]),
         "grounded_rate": kept / (kept + dropped) if kept + dropped else None,
         "elapsed_p50": percentile(elapsed, 50),
         "elapsed_p95": percentile(elapsed, 95),
@@ -288,10 +302,13 @@ def _fmt(v, kind: str) -> str:
 
 
 _ROWS = [
-    ("케이스 통과율", "case_pass_rate", "pct"),
+    ("케이스 통과율(오류는 실패로 셈)", "case_pass_rate", "pct"),
+    ("케이스 통과율(오류 제외)", "case_pass_rate_no_errors", "pct"),
     ("항목 통과율", "check_pass_rate", "pct"),
     ("수치 경고 발생률", "number_warning_rate", "pct"),
-    ("수치 재작성 발생률", "rewrite_rate", "pct"),
+    ("수치 재작성 시도율", "rewrite_attempt_rate", "pct"),
+    ("수치 재작성 채택률", "rewrite_rate", "pct"),
+    ("수치 재작성 폐기율(시도했으나 미채택)", "rewrite_discarded_rate", "pct"),
     ("근거율(출처 붙은 주장 비율)", "grounded_rate", "pct"),
     ("지연 p50", "elapsed_p50", "sec"),
     ("지연 p95", "elapsed_p95", "sec"),
