@@ -1,12 +1,12 @@
 # AI 분석 에이전트 동작 정리
 
 `POST /api/analysis`가 자연어 질문을 받아 답변을 만들어 돌려주는 과정과, 각 Tool의 역할·사용 상황을 정리한 문서다.
-코드는 [app/analysis/](app/analysis/)에 있다.
+코드는 [app/analysis/](../app/analysis/)에 있다.
 
 ## 1. 한눈에 보기
 
 - 선택한 **단지 1개**에 대한 질문에, Tool로 수집한 자료**만** 근거로 답한다.
-- LangChain은 모델 연결과 Tool 정의에만 쓰고, **LangGraph는 쓰지 않는다**. Tool calling 반복 루프는 [agent.py](app/analysis/agent.py)의 `AnalysisAgent.run()`이 직접 돈다. 자세한 구성은 아래 "1-1. Tool calling과 LangChain" 참고.
+- LangChain은 모델 연결과 Tool 정의에만 쓰고, **LangGraph는 쓰지 않는다**. Tool calling 반복 루프는 [agent.py](../app/analysis/agent.py)의 `AnalysisAgent.run()`이 직접 돈다. 자세한 구성은 아래 "1-1. Tool calling과 LangChain" 참고.
 - **LLM이 하는 일**: 어떤 Tool을 어떤 인자로 부를지 고르고, 결과를 읽어 최종 답변 문장을 쓴다.
 - **코드가 하는 일**: 모든 수치 계산, 호출 횟수·시간 한도 강제, 출처 ID 부여, 수치 검증, 리포트 블록 생성, 필수 자료 보충 조회.
 - 분석 결과와 외부 검색 결과는 DB에 저장하지 않는다. API 키는 환경변수로만 받는다.
@@ -15,7 +15,7 @@
 |---|---|
 | LLM | Gemini (`LLM_MODEL`), 일시 장애 시 `LLM_FALLBACK_MODEL`로 전환 |
 | 최종 답변 | `with_structured_output(FinalAnswer)` |
-| 관련 설정 | [config.py](app/config.py)의 `LLM_*`, `AGENT_*`, `NAVER_*`, `ECOS_API_KEY` |
+| 관련 설정 | [config.py](../app/config.py)의 `LLM_*`, `AGENT_*`, `NAVER_*`, `ECOS_API_KEY` |
 
 ### 1-1. Tool calling과 LangChain
 
@@ -23,20 +23,20 @@
 
 | 단계 | 코드 | 설명 |
 |---|---|---|
-| Tool 목록 전달 | `llm.bind_tools(tools)` ([agent.py](app/analysis/agent.py) `run()`) | 이름·설명·인자 스키마만 모델에 알려준다. |
+| Tool 목록 전달 | `llm.bind_tools(tools)` ([agent.py](../app/analysis/agent.py) `run()`) | 이름·설명·인자 스키마만 모델에 알려준다. |
 | 호출 요청 수신 | `AIMessage.tool_calls` | 모델이 부를 Tool과 인자. 없으면 루프 종료. |
 | 실행 | `AnalysisAgent._execute()` | 인자 검증, 중복 차단, 횟수·API 예산·시간 한도 확인 후 실행한다. 한도는 프롬프트가 아니라 코드가 강제한다(5장). |
 | 결과 반환 | `ToolMessage` | 출처 ID를 붙인 결과를 대화에 추가해 모델에 돌려준다. |
 | 최종 답변 | `llm.with_structured_output(FinalAnswer)` | 정해진 스키마(`summary`, `detail`, `confirmed_facts`, `possible_causes`, `unverified`, `clarification_question`, `verdict`)로 받는다. |
-| 보충 | [supplement.py](app/analysis/supplement.py) | 모델이 빠뜨린 필수 Tool을 코드가 대신 호출한다(7장). |
+| 보충 | [supplement.py](../app/analysis/supplement.py) | 모델이 빠뜨린 필수 Tool을 코드가 대신 호출한다(7장). |
 
-**LangChain (있음, 일부만 사용)** - 의존성은 [requirements.txt](requirements.txt)의 `langchain-core`, `langchain-openai`, `langchain-anthropic`, `langchain-google-genai`다.
+**LangChain (있음, 일부만 사용)** - 의존성은 [requirements.txt](../requirements.txt)의 `langchain-core`, `langchain-openai`, `langchain-anthropic`, `langchain-google-genai`다.
 
 | 사용하는 것 | 위치 | 용도 |
 |---|---|---|
-| `StructuredTool` | [tools.py](app/analysis/tools.py) | Tool 정의(이름, 설명, pydantic 인자 스키마). 실제 실행은 백엔드 함수가 한다. |
-| `SystemMessage`, `HumanMessage`, `AIMessage`, `ToolMessage` | [agent.py](app/analysis/agent.py) | 대화 메시지 타입 |
-| `bind_tools`, `with_structured_output` | `agent.py`, [llm.py](app/analysis/llm.py) | Tool calling과 구조화된 최종 답변 |
+| `StructuredTool` | [tools.py](../app/analysis/tools.py) | Tool 정의(이름, 설명, pydantic 인자 스키마). 실제 실행은 백엔드 함수가 한다. |
+| `SystemMessage`, `HumanMessage`, `AIMessage`, `ToolMessage` | [agent.py](../app/analysis/agent.py) | 대화 메시지 타입 |
+| `bind_tools`, `with_structured_output` | `agent.py`, [llm.py](../app/analysis/llm.py) | Tool calling과 구조화된 최종 답변 |
 | `ChatOpenAI`, `ChatAnthropic`, `ChatGoogleGenerativeAI` | `llm.py` | `LLM_PROVIDER` 설정으로 제공자 선택. 일시 장애(429·5xx) 시 예비 모델로 전환한다. |
 
 **쓰지 않는 것**
@@ -47,14 +47,14 @@
 
 질문 하나가 응답이 되기까지 아래 6단계를 순서대로 거친다. 3단계(Tool 선택)는 한도 내에서 반복된다. 초록은 코드가, 파랑은 LLM이 담당하는 단계다.
 
-![요청 처리 흐름](docs/images/analysis-flow.png)
+![요청 처리 흐름](images/analysis-flow.png)
 
 | 단계 | 하는 일 | 담당 |
 |---|---|---|
-| **1. 요청 수신** | `POST /api/analysis`로 `complexId`, `question`을 받는다. 로그인 확인 → 단지 조회 → LLM 준비 순으로 처리한다. | [routers/analysis.py](app/routers/analysis.py) |
+| **1. 요청 수신** | `POST /api/analysis`로 `complexId`, `question`을 받는다. 로그인 확인 → 단지 조회 → LLM 준비 순으로 처리한다. | [routers/analysis.py](../app/routers/analysis.py) |
 | **2. 프롬프트 준비** | 시스템 프롬프트에 단지 정보와 내부 DB 보유 현황(매매·전세·월세 기간, 전용면적)을 넣는다. | `agent.py` |
 | **3. Tool 선택 루프** | LLM이 부를 Tool을 고르면 코드가 인자 검증 · 중복 차단 · 한도 확인 후 실행한다. 성공한 결과에는 출처 ID(`D#`/`N#`/`P#`/`E#`)를 붙여 LLM에게 돌려준다. Tool 호출 없이 끝내면 루프가 끝난다. 1라운드는 초기 호출(최대 6회), 이후는 추가 조사(최대 3회)다. | LLM + 코드 |
-| **4. 필수 자료 보충** | 질문이 분명히 요구하는데 LLM이 빠뜨린 Tool(매매가·전세·금리 등)을 코드가 기본 인자로 대신 조회한다. | [supplement.py](app/analysis/supplement.py) |
+| **4. 필수 자료 보충** | 질문이 분명히 요구하는데 LLM이 빠뜨린 Tool(매매가·전세·금리 등)을 코드가 기본 인자로 대신 조회한다. | [supplement.py](../app/analysis/supplement.py) |
 | **5. 최종 답변 생성** | 수집한 자료만 보고 `FinalAnswer`를 작성한다. Tool을 하나도 안 쓰고 되묻지도 않았다면, 보충 조회 후 답변을 다시 쓴다. | LLM |
 | **6. 후처리 · 응답** | 아래 4가지 후처리를 거쳐 응답을 만든다. | 코드 |
 
@@ -62,8 +62,8 @@
 
 1. **출처 검증**: 존재하지 않는 `source_id`는 버리고, 근거 없는 사실·원인은 `unverified`로 내린다.
 2. **금액 표기 정리**: "85,000만원"을 "8억 5,000만원"으로 바꾼다.
-3. **수치 검증**([verify.py](app/analysis/verify.py)): 답변의 금액·%가 Tool 결과나 질문에 없으면 `warnings`에 추가한다(답변을 막지는 않는다).
-4. **리포트 생성**([report.py](app/analysis/report.py)): 성공한 Tool 결과를 통계·차트·표·노트 블록으로 만든다.
+3. **수치 검증**([verify.py](../app/analysis/verify.py)): 답변의 금액·%가 Tool 결과나 질문에 없으면 `warnings`에 추가한다(답변을 막지는 않는다).
+4. **리포트 생성**([report.py](../app/analysis/report.py)): 성공한 Tool 결과를 통계·차트·표·노트 블록으로 만든다.
 
 **응답 JSON 주요 필드**: `summary`, `detail`, `confirmedFacts`, `possibleCauses`, `unverified`, `clarificationQuestion`, `verdict`, `report`, `sources`, `toolsUsed`, `warnings`, `meta`
 
@@ -74,7 +74,7 @@
 ## 3. Tool 목록
 
 Tool은 LLM에게 **이름 + 설명 + 인자 스키마**만 보인다. SQL이나 지표 코드를 LLM이 직접 지정할 수 없다.
-정의는 [tools.py](app/analysis/tools.py), 구현은 내부 DB는 [internal_data.py](app/analysis/internal_data.py), 외부는 [external_tools.py](app/analysis/external_tools.py)다.
+정의는 [tools.py](../app/analysis/tools.py), 구현은 내부 DB는 [internal_data.py](../app/analysis/internal_data.py), 외부는 [external_tools.py](../app/analysis/external_tools.py)다.
 
 ### 내부 DB Tool (외부 API 호출 없음)
 
@@ -116,11 +116,11 @@ Tool은 LLM에게 **이름 + 설명 + 인자 스키마**만 보인다. SQL이나
 
 질문별 작성 지침(답변 순서, 반드시 밝힐 한계 등)은 **시스템 프롬프트가 아니라 Tool 설명과 Tool 결과의 `answer_guide`** 에 둔다.
 `analyze_purchase`와 `search_policy` 결과에 `answer_guide`가 들어 있고, 프롬프트에는 "answer_guide가 있으면 따르라"는 일반 규칙만 있다.
-이 구분은 [tests/test_analysis_prompt_lint.py](tests/test_analysis_prompt_lint.py)가 지킨다.
+이 구분은 [tests/test_analysis_prompt_lint.py](../tests/test_analysis_prompt_lint.py)가 지킨다.
 
 ## 5. 코드가 강제하는 한도
 
-프롬프트로 부탁하지 않고 [agent.py](app/analysis/agent.py)에서 막는다.
+프롬프트로 부탁하지 않고 [agent.py](../app/analysis/agent.py)에서 막는다.
 
 | 한도 | 값 | 동작 |
 |---|---|---|
@@ -147,7 +147,7 @@ Tool 실행 상태: `ok`, `no_data`, `need_unit`, `unavailable`, `error`, `timeo
 
 ## 7. 필수 자료 보충 조회
 
-[supplement.py](app/analysis/supplement.py). LLM의 Tool 선택이 기본이지만, 질문이 **분명히** 요구하는 핵심 자료를 빠뜨렸으면 코드가 기본 인자로 대신 조회한다.
+[supplement.py](../app/analysis/supplement.py). LLM의 Tool 선택이 기본이지만, 질문이 **분명히** 요구하는 핵심 자료를 빠뜨렸으면 코드가 기본 인자로 대신 조회한다.
 
 - 질문의 키워드로 매매가 / 전세·월세 / 금리 / 매수 질문을 판별한다(단순 키워드 기준이라 분류 오류 가능성이 있다).
 - 이미 시도한 Tool(실패 포함)은 다시 부르지 않는다. 가격·임대료 요구는 `get_sale_data`/`get_rent_data` 또는 `analyze_purchase`로만 채워진다.
@@ -156,7 +156,7 @@ Tool 실행 상태: `ok`, `no_data`, `need_unit`, `unavailable`, `error`, `timeo
 
 ## 8. 응답의 리포트(report)
 
-[report.py](app/analysis/report.py). 성공한 Tool 결과를 **공통 블록**으로 바꿔 프론트가 카드·차트·표로 그린다. 질문 하나에 필요한 근거만 보여주는 것이 원칙이다.
+[report.py](../app/analysis/report.py). 성공한 Tool 결과를 **공통 블록**으로 바꿔 프론트가 카드·차트·표로 그린다. 질문 하나에 필요한 근거만 보여주는 것이 원칙이다.
 
 - 블록 종류: `stats`(핵심 지표 카드), `chart`(선+막대, 기준선), `table`, `notes`(한계·주의).
 - 모든 수치는 Tool 결과에서 가져온 값이다. LLM이 만든 숫자는 들어가지 않고, 어떤 블록을 보일지도 LLM이 아니라 코드가 정한다.
@@ -194,7 +194,7 @@ Tool 실행 상태: `ok`, `no_data`, `need_unit`, `unavailable`, `error`, `timeo
 | 502 | `ANALYSIS_DATA_UNAVAILABLE` | 필요한 내부 데이터 조회 실패 |
 | 504 | `ANALYSIS_TIMEOUT` | 전체 시간 초과 |
 
-LLM의 일시 장애(429·500·502·503·504)는 최대 3회 재시도하고, 예비 모델이 있으면 그쪽으로 전환한다([llm.py](app/analysis/llm.py)). 429는 대기를 더 길게 둔다.
+LLM의 일시 장애(429·500·502·503·504)는 최대 3회 재시도하고, 예비 모델이 있으면 그쪽으로 전환한다([llm.py](../app/analysis/llm.py)). 429는 대기를 더 길게 둔다.
 
 ## 10. 테스트와 평가
 

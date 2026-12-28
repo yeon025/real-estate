@@ -12,7 +12,7 @@ estate/
 
 ## backend
 
-국토교통부 공공데이터(단지 목록, 매매/전월세 실거래가, 공동주택 기본정보) + 브이월드(공동주택 공시가격) 공식 API를 연동하는 FastAPI + PostgreSQL 백엔드입니다. 원본 응답을 그대로 패스스루하는 테스트 엔드포인트(`/api/test/*`)와, DB에 저장·가공된 데이터로 응답하는 실제 사용자/관리자 API(`/api/*`, 인증 포함)가 함께 들어있습니다. 자세한 내용은 [backend/README.md](backend/README.md), 구현 배경은 [backend/IMPLEMENTATION_PLAN.md](backend/IMPLEMENTATION_PLAN.md), DB 테이블 목록은 [backend/DATABASE.md](backend/DATABASE.md) 참고.
+국토교통부 공공데이터(단지 목록, 매매/전월세 실거래가, 공동주택 기본정보) + 브이월드(공동주택 공시가격) 공식 API를 연동하는 FastAPI + PostgreSQL 백엔드입니다. 원본 응답을 그대로 패스스루하는 테스트 엔드포인트(`/api/test/*`)와, DB에 저장·가공된 데이터로 응답하는 실제 사용자/관리자 API(`/api/*`, 인증 포함)가 함께 들어있습니다. 자세한 내용은 [backend/README.md](backend/README.md), 구현 배경은 [backend/docs/IMPLEMENTATION_PLAN.md](backend/docs/IMPLEMENTATION_PLAN.md), DB 테이블 목록은 [backend/docs/DATABASE.md](backend/docs/DATABASE.md) 참고.
 
 ```bash
 cd backend

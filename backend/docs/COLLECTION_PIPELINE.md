@@ -1,24 +1,24 @@
 # 데이터 수집 파이프라인 정리
 
 관리자 "데이터 수집"/"수집 이력"/"API 관리"/"데이터 현황" 화면이 쓰는, 외부 공공데이터 API를 호출해 DB에 적재하는 과정과
-매칭 안 된 데이터를 정리(삭제)하는 과정을 정리한 문서다. 코드는 [app/collection/](app/collection/)에 있다.
+매칭 안 된 데이터를 정리(삭제)하는 과정을 정리한 문서다. 코드는 [app/collection/](../app/collection/)에 있다.
 
 ## 1. 한눈에 보기
 
 - **call → apply 2단계**로 나뉜다. `call()`은 외부 API를 호출·파싱만 하고 데이터 테이블(`complexes`/`apartments`/`sale_transactions`/`rent_transactions`)은 건드리지 않는다. `apply()`는 `call()`이 남긴 결과를 다시 읽어 실제로 upsert한다 - 외부 API 재호출 없음.
 - 관리자가 미리보기(`call`)를 보고 저장(`apply`) 여부를 직접 판단하는 수동 흐름이며, **자동 수집 스케줄러는 없다**.
 - 지원하는 `kind`는 `sale`(매매), `rent`(전월세), `complex_list`(단지 목록), `complex_info`(단지 상세), `rematch`(단지 재매칭) 5가지. `official_price`(공시가격)는 한때 이 파이프라인의 kind였으나 지금은 빠졌고, 사용자 화면이 브이월드를 그때그때 직접 호출하는 방식으로만 제공된다.
-- 모든 호출 기록은 `collection_jobs` 테이블(모델: [app/db/models.py](app/db/models.py)의 `CollectionJob`)에 남는다.
+- 모든 호출 기록은 `collection_jobs` 테이블(모델: [app/db/models.py](../app/db/models.py)의 `CollectionJob`)에 남는다.
 - 매칭 안 된(=단지에 연결 안 된) 거래는 수집을 막지 않고 일단 그대로 저장한다. 그중 구 단위로 더 이상 쌓아둘 필요가 없다고 **관리자가 직접 판단한 것만**, 별도의 미리보기→확정 과정으로 삭제할 수 있다(9장 "정리(cleanup)" 참고) - 이것도 수집과 마찬가지로 자동화하지 않는다.
 
 | 항목 | 값 |
 |---|---|
-| 핵심 코드 | [app/collection/pipeline.py](app/collection/pipeline.py) |
-| 단지 매칭 규칙 | [app/collection/matching.py](app/collection/matching.py) |
-| 원본 응답 파싱/정규화 | [app/collection/parsing.py](app/collection/parsing.py) |
-| 매칭 안 된 데이터 정리 | [app/collection/cleanup.py](app/collection/cleanup.py) |
-| 외부 API 호출 함수 | [app/services/](app/services/)의 `apartment_sale_service`, `apartment_rent_service`, `complex_service`, `apartment_info_service` |
-| 라우터 | [app/routers/admin.py](app/routers/admin.py) (`role=admin` 필요) |
+| 핵심 코드 | [app/collection/pipeline.py](../app/collection/pipeline.py) |
+| 단지 매칭 규칙 | [app/collection/matching.py](../app/collection/matching.py) |
+| 원본 응답 파싱/정규화 | [app/collection/parsing.py](../app/collection/parsing.py) |
+| 매칭 안 된 데이터 정리 | [app/collection/cleanup.py](../app/collection/cleanup.py) |
+| 외부 API 호출 함수 | [app/services/](../app/services/)의 `apartment_sale_service`, `apartment_rent_service`, `complex_service`, `apartment_info_service` |
+| 라우터 | [app/routers/admin.py](../app/routers/admin.py) (`role=admin` 필요) |
 
 ## 2. call() - 조회·파싱만, 저장 없음
 
@@ -117,7 +117,7 @@
 수집(`call`/`apply`)은 단지 매칭에 실패한 거래도 막지 않고 일단 저장한다(4장) - 매칭 실패가 이름 표기 차이 등
 일시적인 이유일 수 있어서다. 하지만 시간이 지나도 끝내 안 붙는 데이터가 쌓이면 용량만 차지하므로, 한 구의
 매칭이 **충분히 끝났다고 관리자가 직접 판단**하면 그 구의 매칭 안 된 거래/건물을 정리(삭제)할 수 있다.
-코드는 [app/collection/cleanup.py](app/collection/cleanup.py).
+코드는 [app/collection/cleanup.py](../app/collection/cleanup.py).
 
 - **대상**: 그 구(`sgg_cd`)에서 `apartments.complex_id IS NULL`인 건물과, 그 건물에 딸린 `sale_transactions`/`rent_transactions` 전부. 이미 단지에 연결된 건물/거래는 절대 건드리지 않는다.
 - **최소 안전장치**: 그 구의 단지 목록(`complex_list`)을 **한 번도 수집한 적이 없으면 막는다**(`400 CLEANUP_BLOCKED`). 단지 목록이 아예 없는 구는 "매칭에 실패한 것"이 아니라 "매칭을 시도조차 못 한 것"이라, 이 경우까지 지우면 나중에 단지 목록만 채워도 살릴 수 있었던 데이터를 날리게 된다. 이 최소 조건을 빼면 "충분히 끝났는지" 판단은 전적으로 관리자의 몫이다 - `call`/`apply`와 같은 철학으로, 추가 자동 기준을 강제하지 않는다.
@@ -135,7 +135,7 @@
 
 ## 10. 범위에서 제외한 것
 
-[app/services/ecos_service.py](app/services/ecos_service.py), `molit_press_service.py`, `naver_search_service.py`, `policy_news_service.py`는 이 수집 파이프라인이 아니라 AI 분석 에이전트(`app/analysis/external_tools.py`)가 질문 응답 중에 호출하는 도구다. 분석 결과는 DB에 저장하지 않는다 - 자세한 내용은 [AI_AGENT.md](AI_AGENT.md) 참고.
+[app/services/ecos_service.py](../app/services/ecos_service.py), `molit_press_service.py`, `naver_search_service.py`, `policy_news_service.py`는 이 수집 파이프라인이 아니라 AI 분석 에이전트(`app/analysis/external_tools.py`)가 질문 응답 중에 호출하는 도구다. 분석 결과는 DB에 저장하지 않는다 - 자세한 내용은 [AI_AGENT.md](AI_AGENT.md) 참고.
 
 ## 11. 실제로 겪은 성능 문제: `apply()` 지연(11초) → 배치화
 

@@ -3,9 +3,9 @@
 FastAPI + PostgreSQL(SQLAlchemy 비동기 + Alembic) 기반 백엔드. 국토교통부 3종 + 브이월드 1종 공식 API 연동 테스트 엔드포인트(`/api/test/*`)와, 실제 DB에 저장된 데이터로 응답하는 사용자/관리자 API(`/api/*`)가 함께 들어있습니다.
 
 다른 문서가 궁금한 걸 답해줍니다:
-- `IMPLEMENTATION_PLAN.md` — 왜 이렇게 설계/구현했는지, 뭘 보류했고 왜인지
+- `docs/IMPLEMENTATION_PLAN.md` — 왜 이렇게 설계/구현했는지, 뭘 보류했고 왜인지
 - 루트 `API_SPEC.md` — 엔드포인트별 실제 요청/응답 계약
-- `DATABASE.md` — 테이블 구조, 컬럼, 단지 매칭 규칙
+- `docs/DATABASE.md` — 테이블 구조, 컬럼, 단지 매칭 규칙
 
 ## 코드 구조
 
@@ -25,7 +25,7 @@ app/
 │   └── parsing.py       # 국토부 XML, K-apt/브이월드 JSON 공통 파싱 유틸
 ├── auth/                # JWT 생성/검증, Google OAuth 코드 교환, 인증 의존성(deps.py)
 └── db/
-    ├── models.py        # SQLAlchemy 모델 (테이블 정의는 DATABASE.md 참고)
+    ├── models.py        # SQLAlchemy 모델 (테이블 정의는 docs/DATABASE.md 참고)
     └── session.py       # 비동기 세션 팩토리(SessionLocal)
 ```
 
@@ -85,7 +85,7 @@ alembic upgrade head                                 # 최신 스키마로 적�
 alembic revision --autogenerate -m "설명"             # app/db/models.py 변경 후 새 리비전 생성
 ```
 
-autogenerate가 CHECK 제약 변경 같은 일부는 감지하지 못하므로, 생성된 리비전 파일은 항상 직접 열어서 확인하세요(DATABASE.md 참고 — 실제로 CHECK 제약을 수동으로 추가해야 했던 적이 있음).
+autogenerate가 CHECK 제약 변경 같은 일부는 감지하지 못하므로, 생성된 리비전 파일은 항상 직접 열어서 확인하세요(docs/DATABASE.md 참고 — 실제로 CHECK 제약을 수동으로 추가해야 했던 적이 있음).
 
 ## 테스트
 
