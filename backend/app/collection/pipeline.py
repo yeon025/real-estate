@@ -64,18 +64,26 @@ def _mark_expired(job: CollectionJob) -> None:
 
 
 async def expire_stale_previews(db: AsyncSession) -> int:
-    """PREVIEW_TTL이 지난 previewed job을 만료 처리하고 건수를 돌려준다. 별도 스케줄러 없이 call() 시작 시 호출된다."""
+    """PREVIEW_TTL이 지난 previewed job을 만료 처리하고 건수를 돌려준다. 별도 스케줄러 없이 call() 시작 시 호출된다.
+    raw_response/parsed_items를 앱 서버로 끌어오지 않도록 단일 UPDATE로 처리한다(egress 절감)."""
     cutoff = datetime.now(timezone.utc) - PREVIEW_TTL
-    stale = (
-        await db.execute(
-            select(CollectionJob).where(CollectionJob.state == "previewed", CollectionJob.requested_at < cutoff)
+    result = await db.execute(
+        update(CollectionJob)
+        .where(CollectionJob.state == "previewed", CollectionJob.requested_at < cutoff)
+        .values(
+            state="failed",
+            parsed_items=None,
+            raw_response=func.left(CollectionJob.raw_response, RAW_RESPONSE_KEEP_CHARS),
+            error_title=func.left(
+                func.coalesce(CollectionJob.error_title + f" / {PREVIEW_EXPIRED_TITLE}", PREVIEW_EXPIRED_TITLE), 200
+            ),
+            error_detail=func.left(
+                func.coalesce(CollectionJob.error_detail + f"\n{PREVIEW_EXPIRED_DETAIL}", PREVIEW_EXPIRED_DETAIL), 1000
+            ),
         )
-    ).scalars().all()
-    for job in stale:
-        _mark_expired(job)
-    if stale:
-        await db.commit()
-    return len(stale)
+    )
+    await db.commit()
+    return result.rowcount or 0
 
 
 async def trim_job_history(db: AsyncSession) -> int:
@@ -109,14 +117,14 @@ async def _find_reusable_preview(db: AsyncSession, *, kind: str, params: dict) -
     cutoff = datetime.now(timezone.utc) - PREVIEW_TTL
     candidates = (
         await db.execute(
-            select(CollectionJob)
+            select(CollectionJob.id, CollectionJob.request_params)
             .where(CollectionJob.kind == kind, CollectionJob.state == "previewed", CollectionJob.requested_at >= cutoff)
             .order_by(CollectionJob.requested_at.desc())
         )
-    ).scalars().all()
-    for job in candidates:
-        if job.request_params == params:
-            return job
+    ).all()
+    for job_id, request_params in candidates:
+        if request_params == params:
+            return await db.get(CollectionJob, job_id)
     return None
 
 
