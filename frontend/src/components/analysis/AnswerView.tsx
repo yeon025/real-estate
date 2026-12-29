@@ -6,6 +6,7 @@ import { SourceList } from './SourceList'
 import { ToolLogPanel } from './ToolLogPanel'
 import { VerdictBadge } from './VerdictBadge'
 import { ReportView } from './ReportView'
+import { QUESTION_MAX } from './QuestionComposer'
 import type { AnalysisClaim, AnalysisResponse } from '../../api/analysis'
 
 function ClaimBlock({
@@ -45,7 +46,64 @@ function ClaimBlock({
   )
 }
 
-export function AnswerView({ result }: { result: AnalysisResponse }) {
+// 백엔드는 대화를 저장하지 않으므로, 원래 질문에 답을 덧붙인 하나의 질문으로 다시 분석한다.
+// 되물은 문장은 넣지 않는다 - 그 안의 단어 때문에 백엔드 보충 조회가 불필요하게 실행될 수 있다.
+function ClarificationCard({
+  question,
+  clarification,
+  onFollowUp,
+}: {
+  question: string
+  clarification: string
+  onFollowUp: (question: string) => void
+}) {
+  const [answer, setAnswer] = useState('')
+  const trimmed = answer.trim()
+  const combine = (a: string) => `${question} (추가 정보: ${a})`
+  const maxLength = QUESTION_MAX - combine('').length
+
+  return (
+    <Card className="border-l-2 border-l-accent-blue p-4">
+      <p className="text-[9px] font-bold tracking-[1.5px] text-text-muted">추가 정보 필요</p>
+      <p className="pt-2 text-[14px] leading-[1.7] text-text-primary">{clarification}</p>
+      {maxLength > 0 ? (
+        <form
+          className="flex gap-2 pt-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (trimmed) onFollowUp(combine(trimmed))
+          }}
+        >
+          <input
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            maxLength={maxLength}
+            aria-label="추가 정보"
+            placeholder="기간이나 항목을 구체적으로 적어주세요. (예: 최근 1년 매매가)"
+            className="h-9 min-w-0 flex-1 rounded-md border border-border-1 bg-surface-1 px-3 text-[13px] text-text-primary placeholder:text-text-muted focus:border-accent-blue focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!trimmed}
+            className="h-9 shrink-0 rounded-md bg-accent-blue px-4 text-[12px] font-semibold text-[#0b1220] disabled:opacity-40"
+          >
+            이어서 분석
+          </button>
+        </form>
+      ) : (
+        <p className="pt-2 text-[11px] text-text-muted">질문이 길어 덧붙일 수 없습니다. 질문을 줄여 다시 분석해주세요.</p>
+      )}
+    </Card>
+  )
+}
+
+export function AnswerView({
+  result,
+  onFollowUp,
+}: {
+  result: AnalysisResponse
+  onFollowUp: (question: string) => void
+}) {
   const [highlight, setHighlight] = useState<string | null>(null)
 
   const jumpToSource = useCallback((id: string) => {
@@ -55,11 +113,11 @@ export function AnswerView({ result }: { result: AnalysisResponse }) {
 
   if (result.clarificationQuestion) {
     return (
-      <Card className="border-l-2 border-l-accent-blue p-4">
-        <p className="text-[9px] font-bold tracking-[1.5px] text-text-muted">추가 정보 필요</p>
-        <p className="pt-2 text-[14px] leading-[1.7] text-text-primary">{result.clarificationQuestion}</p>
-        <p className="pt-2 text-[11px] text-text-muted">질문을 보충해서 다시 분석해주세요.</p>
-      </Card>
+      <ClarificationCard
+        question={result.question}
+        clarification={result.clarificationQuestion}
+        onFollowUp={onFollowUp}
+      />
     )
   }
 

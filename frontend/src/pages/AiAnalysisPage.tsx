@@ -72,7 +72,7 @@ export function AiAnalysisPage() {
 
       {running && <RunStatus />}
       {error && <ErrorBanner message={error.message} code={error.code} />}
-      {result && <AnswerView result={result} />}
+      {result && <AnswerView result={result} onFollowUp={(q) => void submit(q)} />}
     </AppShell>
   )
 }
