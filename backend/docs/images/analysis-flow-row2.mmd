@@ -1,0 +1,38 @@
+%%{init: {"flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 30, "rankSpacing": 20}, "themeVariables": {"fontSize": "11px"}}}%%
+flowchart LR
+    classDef code fill:#d5e8d4,stroke:#82b366,color:#000,font-weight:bold
+    classDef llm fill:#dae8fc,stroke:#6c8ebf,color:#000,font-weight:bold
+
+    subgraph M4["모듈 4 · 필수 자료 보충"]
+        direction TB
+        D1["필수 자료 판별"]:::code
+        D2["보충 조회"]:::code
+        D3["Tool 실행"]:::code
+        D4["데이터 확인"]:::code
+        D1 --> D2 --> D3 --> D4
+    end
+
+    subgraph M5["모듈 5 · 최종 답변 생성"]
+        direction TB
+        E1["LLM 호출"]:::llm
+        E2["최종 답변 생성"]:::llm
+        E1 --> E2
+    end
+
+    subgraph M6["모듈 6 · 후처리"]
+        direction TB
+        F1["출처 검증 (금액 표기 정리 포함)"]:::code
+        F2["수치 검증 · 재작성"]:::code
+        F3["사용 출처 정리"]:::code
+        F4["수치 검증 (경고용)"]:::code
+        F5["리포트 생성"]:::code
+        F1 --> F2 --> F3 --> F4 --> F5
+    end
+
+    RESP["응답 JSON"]:::code
+
+    M4 --> M5 --> M6 --> RESP
+
+    style M4 fill:#ffffff,stroke:#999999
+    style M5 fill:#ffffff,stroke:#999999
+    style M6 fill:#ffffff,stroke:#999999

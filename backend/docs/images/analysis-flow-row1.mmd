@@ -1,0 +1,35 @@
+%%{init: {"flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 30, "rankSpacing": 20}, "themeVariables": {"fontSize": "11px"}}}%%
+flowchart LR
+    classDef code fill:#d5e8d4,stroke:#82b366,color:#000,font-weight:bold
+    classDef llm fill:#dae8fc,stroke:#6c8ebf,color:#000,font-weight:bold
+
+    subgraph M1["모듈 1 · 요청 수신"]
+        direction TB
+        A1["게스트 호출 제한"]:::code
+        A2["요청 검증"]:::code
+        A3["단지 조회"]:::code
+        A4["LLM 준비"]:::code
+        A1 --> A2 --> A3 --> A4
+    end
+
+    subgraph M2["모듈 2 · 프롬프트 준비"]
+        direction TB
+        B1["보유 현황 조회"]:::code
+        B2["프롬프트 생성"]:::code
+        B1 --> B2
+    end
+
+    subgraph M3["모듈 3 · Tool 선택 루프"]
+        direction TB
+        C1["LLM 호출 (Tool 선택)"]:::llm
+        C2["Tool 실행"]:::code
+        C3["출처 등록"]:::code
+        C1 --> C2 --> C3
+        C3 -. "Tool 호출이 있는 동안<br/>반복 (한도 내)" .-> C1
+    end
+
+    M1 --> M2 --> M3
+
+    style M1 fill:#ffffff,stroke:#999999
+    style M2 fill:#ffffff,stroke:#999999
+    style M3 fill:#ffffff,stroke:#999999
