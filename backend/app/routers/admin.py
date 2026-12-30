@@ -33,25 +33,23 @@ router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(re
 
 
 # ---------- 데이터 현황 ----------
+def _dataset_range(ym: int | None) -> str | None:
+    if ym is None:
+        return None
+    return f"{ym // 100}-{ym % 100}"
+
+
 @router.get("/datasets")
 async def get_datasets(db: AsyncSession = Depends(get_db)) -> dict:
+    # deal_year/deal_month를 문자열로 이어붙여 min/max를 구하면 "2026-12" < "2026-9"로 사전식
+    # 비교돼 범위가 틀어진다("9" > "1"). 반드시 숫자(연*100+월)로 비교해야 한다.
+    sale_ym = cast(SaleTransaction.deal_year, Integer) * 100 + SaleTransaction.deal_month
     sale_count, sale_min, sale_max = (
-        await db.execute(
-            select(
-                func.count(),
-                func.min(func.concat(SaleTransaction.deal_year, "-", SaleTransaction.deal_month)),
-                func.max(func.concat(SaleTransaction.deal_year, "-", SaleTransaction.deal_month)),
-            )
-        )
+        await db.execute(select(func.count(), func.min(sale_ym), func.max(sale_ym)))
     ).one()
+    rent_ym = cast(RentTransaction.deal_year, Integer) * 100 + RentTransaction.deal_month
     rent_count, rent_min, rent_max = (
-        await db.execute(
-            select(
-                func.count(),
-                func.min(func.concat(RentTransaction.deal_year, "-", RentTransaction.deal_month)),
-                func.max(func.concat(RentTransaction.deal_year, "-", RentTransaction.deal_month)),
-            )
-        )
+        await db.execute(select(func.count(), func.min(rent_ym), func.max(rent_ym)))
     ).one()
     complex_count = (await db.execute(select(func.count()).select_from(Complex))).scalar_one()
 
@@ -72,8 +70,18 @@ async def get_datasets(db: AsyncSession = Depends(get_db)) -> dict:
     ).scalar_one()
 
     return {
-        "sale": {"storedCount": sale_count, "rangeFrom": sale_min, "rangeTo": sale_max, "lastCollectedAt": sale_last},
-        "rent": {"storedCount": rent_count, "rangeFrom": rent_min, "rangeTo": rent_max, "lastCollectedAt": rent_last},
+        "sale": {
+            "storedCount": sale_count,
+            "rangeFrom": _dataset_range(sale_min),
+            "rangeTo": _dataset_range(sale_max),
+            "lastCollectedAt": sale_last,
+        },
+        "rent": {
+            "storedCount": rent_count,
+            "rangeFrom": _dataset_range(rent_min),
+            "rangeTo": _dataset_range(rent_max),
+            "lastCollectedAt": rent_last,
+        },
         "complex": {"storedCount": complex_count, "lastCollectedAt": complex_last},
     }
 
