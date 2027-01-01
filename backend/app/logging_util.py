@@ -20,7 +20,12 @@ def log_api_call(
         else:
             error_type, error_msg = "Error", str(error)
         parts = [f"req_id={req_id}", f"error_type={error_type}", f'error_msg="{error_msg}"']
-        logger.error(f"외부 API 호출 실패: {title} | " + " | ".join(parts), stacklevel=2)
+        # error가 실제 예외 객체일 때만 트레이스백을 남긴다(문자열만 넘어온 호출부는 따라갈 스택이 없음).
+        logger.error(
+            f"외부 API 호출 실패: {title} | " + " | ".join(parts),
+            exc_info=error if isinstance(error, BaseException) else None,
+            stacklevel=2,
+        )
         return
 
     parts = []

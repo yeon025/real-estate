@@ -301,11 +301,11 @@ class AnalysisAgent:
         except SQLAlchemyError as exc:
             status, note = "error", "내부 데이터 조회 중 오류가 발생했습니다."
             self.db_error = True
-            logger.error(f"분석 Tool DB 오류 | tool={name} | error_type={type(exc).__name__} | req_id={get_request_id()}")
+            logger.exception(f"분석 Tool DB 오류 | tool={name} | error_type={type(exc).__name__} | req_id={get_request_id()}")
             await self._reset_db(name)
         except Exception as exc:
             status, note = "error", "Tool 실행 중 오류가 발생했습니다."
-            logger.error(f"분석 Tool 오류 | tool={name} | error_type={type(exc).__name__} | req_id={get_request_id()}")
+            logger.exception(f"분석 Tool 오류 | tool={name} | error_type={type(exc).__name__} | req_id={get_request_id()}")
         duration_ms = round((time.perf_counter() - begin) * 1000)
         if result is not None and status in ("error",) and not note:
             note = "; ".join(result.get("notes") or [])

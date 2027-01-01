@@ -58,7 +58,7 @@ async def log_requests(request: Request, call_next):
             response = await call_next(request)
         except Exception as exc:
             duration_ms = round((time.perf_counter() - start) * 1000)
-            logger.error(
+            logger.exception(
                 f"{request.method} {path} 요청 완료 "
                 f"| status=500 | time={duration_ms}ms | req_id={req_id} "
                 f'| error_type={type(exc).__name__} | error_msg="{exc}"'
