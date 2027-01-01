@@ -20,7 +20,52 @@ env:
   SERVICE: apt-analytics-backend
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: apt_analytics
+          POSTGRES_PASSWORD: apt_analytics_test
+          POSTGRES_DB: apt_analytics
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U apt_analytics"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://apt_analytics:apt_analytics_test@localhost:5432/apt_analytics
+      # 실제 값이 아니어도 된다 - real_api 마커 테스트(기본 제외)만 진짜 키가 필요함.
+      MOLIT_SERVICE_KEY: ci-placeholder
+      VWORLD_API_KEY: ci-placeholder
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Apply migrations
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Run tests
+        working-directory: backend
+        run: pytest
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     environment: production
     concurrency:
